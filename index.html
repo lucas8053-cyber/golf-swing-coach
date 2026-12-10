@@ -162,7 +162,9 @@ function setSex(s){SEX=s;LS('sex',s);$('sM').className=s=='M'?'on':'';$('sF').cl
 $('sM').onclick=()=>setSex('M');$('sF').onclick=()=>setSex('F');setSex(SEX);
 $('ht').value=LS('ht')||''; $('ht').oninput=()=>LS('ht',$('ht').value);
 const prosReady=fetch('pros.json').then(r=>r.json()).then(d=>{PROS=d;
-  for(const p of d){const o=document.createElement('option');o.value=p.id;o.textContent=`${p.name} ${p.en}（${p.sex=='M'?'男':'女'}・${p.height} cm）`;$('proSel').appendChild(o);}
+  for(const [sx,lab] of [['M','男子選手'],['F','女子選手']]){const g=document.createElement('optgroup');g.label=lab;
+    for(const p of d.filter(p=>p.sex==sx).sort((a,b)=>a.height-b.height)){const o=document.createElement('option');o.value=p.id;o.textContent=`${p.name} ${p.en}（${p.height} cm${p.M&&p.M.ratio?'':'・只比姿勢'}）`;g.appendChild(o);}
+    $('proSel').appendChild(g);}
   $('proSel').value=LS('pro')||'';}).catch(e=>console.warn('pros.json',e));
 $('proSel').onchange=()=>LS('pro',$('proSel').value);
 function pickPro(){
@@ -170,7 +172,8 @@ function pickPro(){
   const sel=PROS.find(p=>p.id==$('proSel').value); if(sel) return sel;
   const h=parseFloat($('ht').value)||(SEX=='F'?160:172);
   const pool=PROS.filter(p=>!SEX||p.sex==SEX); const L=pool.length?pool:PROS;
-  return L.reduce((a,b)=>Math.abs(b.height-h)<Math.abs(a.height-h)?b:a);
+  const sc=p=>Math.abs(p.height-h)+(p.M&&p.M.ratio?0:1.5);   // 同身高時優先有節奏資料的選手
+  return L.reduce((a,b)=>sc(b)<sc(a)?b:a);
 }
 // pro skeleton at user source frame `src` (phase-aligned): returns 33-point array like P[i]
 function proAt(src){
@@ -275,8 +278,8 @@ function measure(){
   if(M.hipShift>8) ISSUES.push({id:'early',sim:'lower',title:'擊球時臀部往球的方向頂',
     why:`擊球時臀部往球的方向移了約軀幹長度的 ${M.hipShift.toFixed(0)}%（提早起身）。手沒有空間通過，容易推右或打到桿跟。`,
     drill:'臀部貼牆（或球袋）：從上桿到擊球，屁股都不要離開牆。'});
-  if(M.ratio<1.3||M.ratio>3.0) ISSUES.push({id:'tempo',sim:'tempo',title:M.ratio<1.3?'上桿太快（節奏偏急）':'下桿偏慢（節奏拖）',
-    why:`上桿 ${M.tb.toFixed(2)} 秒、下桿 ${M.td.toFixed(2)} 秒，比例 ${M.ratio.toFixed(1)}：1。用同樣方法量職業選手約 1.6～2.2：1（一般說的 3：1 是看桿頭，這裡看手的位置，數字會比較小）。`,
+  if(M.ratio<1.3||M.ratio>3.5) ISSUES.push({id:'tempo',sim:'tempo',title:M.ratio<1.3?'上桿太快（節奏偏急）':'下桿偏慢（節奏拖）',
+    why:`上桿 ${M.tb.toFixed(2)} 秒、下桿 ${M.td.toFixed(2)} 秒，比例 ${M.ratio.toFixed(1)}：1。用同樣方法量 39 位職業選手，中間值約 2.4：1，多數在 1.8～3.2：1（一般說的 3：1 是看桿頭，這裡看手的位置，數字會比較小）。`,
     drill:'口念「一、二、三」上桿、「打」下桿，或用節拍器 App 練習。'});
 }
 
