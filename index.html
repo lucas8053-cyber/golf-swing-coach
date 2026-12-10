@@ -11,7 +11,8 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--txt);font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased}
 main{max-width:760px;margin:0 auto;padding:16px 16px 60px}
-header{display:flex;align-items:baseline;gap:10px;margin:6px 0 14px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:6px 0 14px}
+h1{white-space:nowrap}
 h1{font-size:24px;margin:0;letter-spacing:.5px}
 header span{color:var(--mut);font-size:13px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
@@ -20,6 +21,13 @@ header span{color:var(--mut);font-size:13px}
 .drop b{display:block;font-size:18px;margin-bottom:4px}
 .drop small{color:var(--mut)}
 input[type=file]{display:none}
+.seg{display:flex;align-items:center;gap:10px;margin:0 0 12px;flex-wrap:wrap}
+.seg span{color:var(--mut);font-size:14px}
+.seg div{display:flex;background:#0b1f15;border-radius:999px;padding:3px}
+.seg button{border:0;background:none;padding:8px 18px;min-height:40px}
+.seg button.on{background:var(--acc);color:#0b1f15}
+.guide{display:block;width:100%;height:auto;margin:6px 0 12px}
+.drop{padding:14px 12px 18px}
 .tips{color:var(--mut);font-size:13px;margin:10px 0 0;padding-left:18px}
 .bar{height:8px;background:#0b1f15;border-radius:6px;overflow:hidden;margin:10px 0 4px}
 .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
@@ -53,7 +61,37 @@ select{background:#22503a;color:var(--txt);border:1px solid var(--line);border-r
 <header><h1>揮桿教練</h1><span>測試版｜上傳揮桿影片 → 自動分析 → 模擬修正慢動作</span></header>
 
 <section class="card" id="upload">
-  <label class="drop" for="file"><b>選擇或拍攝揮桿影片</b><small>從身後拍（看得到球往前飛的方向）、手機放腰的高度、全身入鏡</small></label>
+  <div class="seg"><span>球友是</span><div><button id="hR" class="on">右打</button><button id="hL">左打</button></div></div>
+  <label class="drop" for="file">
+    <svg class="guide" viewBox="0 0 340 236" role="img" aria-label="拍攝示意圖：手機放在球友正後方、對準目標方向，高度在腰部">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffd36e"/></marker></defs>
+      <rect x="2" y="2" width="196" height="232" rx="12" fill="#1d4a33"/>
+      <text x="14" y="22" fill="#cfe7d6" font-size="12" font-weight="700">① 從上面看：站在正後方</text>
+      <g id="gTop">
+        <path d="M100 52 L100 32 L118 37 L100 42" fill="#ff6b6b" stroke="#eef5f0" stroke-width="1.5"/>
+        <line x1="100" y1="54" x2="100" y2="150" stroke="#ffd36e" stroke-width="1.5" stroke-dasharray="4 4"/>
+        <circle cx="100" cy="128" r="4" fill="#fff"/>
+        <g transform="translate(74 132)"><ellipse cx="0" cy="0" rx="9" ry="15" fill="#eef5f0"/><circle cx="0" cy="0" r="6" fill="#7a5a44"/><line x1="7" y1="2" x2="24" y2="-3" stroke="#cfd8d2" stroke-width="2"/></g>
+        <path d="M84 206 L54 128 L120 128 Z" fill="#7be495" opacity=".18"/>
+        <rect x="76" y="200" width="16" height="26" rx="3" fill="#0b1f15" stroke="#7be495" stroke-width="2"/><circle cx="84" cy="206" r="2.5" fill="#7be495"/>
+      </g>
+      <text x="108" y="62" fill="#ffd36e" font-size="11">目標方向</text>
+      <text x="14" y="190" fill="#7be495" font-size="11">手機</text><text x="14" y="204" fill="#7be495" font-size="11">約 3 公尺</text>
+      <text id="tBall" x="108" y="132" fill="#fff" font-size="11">球</text>
+      <rect x="206" y="2" width="132" height="232" rx="12" fill="#1d4a33"/>
+      <text x="216" y="22" fill="#cfe7d6" font-size="12" font-weight="700">② 從側面看</text>
+      <line x1="214" y1="200" x2="330" y2="200" stroke="#5f8f74" stroke-width="2"/>
+      <g stroke="#eef5f0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M286 198 L294 168 L282 140 L306 108"/><path d="M280 198 L288 168 L282 140"/><path d="M304 112 L306 150"/></g>
+      <circle cx="315" cy="98" r="8" fill="#eef5f0"/>
+      <line x1="306" y1="150" x2="326" y2="196" stroke="#cfd8d2" stroke-width="2"/><circle cx="329" cy="197" r="2.5" fill="#fff"/>
+      <rect x="228" y="124" width="12" height="20" rx="2" fill="#0b1f15" stroke="#7be495" stroke-width="2"/>
+      <path d="M234 144 L224 198 M234 144 L244 198 M234 144 L234 198" stroke="#7be495" stroke-width="1.5"/>
+      <line x1="244" y1="134" x2="282" y2="134" stroke="#ffd36e" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+      <text x="216" y="116" fill="#ffd36e" font-size="11">腰的高度</text>
+      <text x="216" y="222" fill="#cfe7d6" font-size="11">頭到腳、球桿都入鏡</text>
+    </svg>
+    <b>選擇或拍攝揮桿影片</b><small>點這裡選影片，或直接開相機拍</small>
+  </label>
   <input type="file" id="file" accept="video/*">
   <ul class="tips">
     <li>一支影片一次揮桿，前後留 1～2 秒，長度 20 秒以內</li>
@@ -97,6 +135,13 @@ const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]], add=(a,b)=>[a[0]+b[0],a[1]+b[1]], mul=(a
 const len=v=>Math.hypot(v[0],v[1]);
 const deg=r=>r*180/Math.PI;
 let DIR=1; // +1 = golfer faces right in the frame
+let HAND=(()=>{try{return localStorage.getItem('hand')||'R'}catch{return 'R'}})();
+const trail=()=>HAND=='R'?'右':'左';
+function setHand(h){HAND=h;try{localStorage.setItem('hand',h)}catch{}
+  $('hR').className=h=='R'?'on':'';$('hL').className=h=='L'?'on':'';
+  $('gTop').setAttribute('transform',h=='R'?'':'translate(200 0) scale(-1 1)');
+  $('tBall').setAttribute('x',h=='R'?108:80);}
+$('hR').onclick=()=>setHand('R');$('hL').onclick=()=>setHand('L');setHand(HAND);
 function spine(p){const v=sub(C(p,11,12),C(p,23,24));return deg(Math.atan2(DIR*v[0],-v[1]));}
 function kneeAng(p){ // average knee flex angle (180 = straight)
   const f=(h,k,a)=>{const u=sub(p[h],p[k]),w=sub(p[a],p[k]);return deg(Math.acos((u[0]*w[0]+u[1]*w[1])/(len(u)*len(w)+1e-9)));};
@@ -182,7 +227,7 @@ function measure(){
     drill:'半揮桿練習：只打腰到腰，專心讓胸口在擊球後才抬起來。'});
   if(M.kneeT-M.kneeA>12) ISSUES.push({id:'knee',sim:'lower',title:'上桿時膝蓋伸直',
     why:`膝蓋角度從 ${M.kneeA.toFixed(0)}° 變成 ${M.kneeT.toFixed(0)}°（越大越直）。下盤沒穩住，力量會從腳底流失。`,
-    drill:'雙膝間夾一顆球或捲起的毛巾，上桿時右膝保持彎曲、球不掉。'});
+    drill:`雙膝間夾一顆球或捲起的毛巾，上桿時${trail()}膝保持彎曲、球不掉。`});
   if(M.hipShift>8) ISSUES.push({id:'early',sim:'lower',title:'擊球時臀部往球的方向頂',
     why:`擊球時臀部往球的方向移了約軀幹長度的 ${M.hipShift.toFixed(0)}%（提早起身）。手沒有空間通過，容易推右或打到桿跟。`,
     drill:'臀部貼牆（或球袋）：從上桿到擊球，屁股都不要離開牆。'});
