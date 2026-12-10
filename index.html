@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f2a1d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>揮桿教練</title>
+<style>
+:root{--bg:#0f2a1d;--card:#173a29;--line:#2c5a42;--txt:#eef5f0;--mut:#9fb8aa;--acc:#7be495;--red:#ff6b6b;--yel:#ffd36e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased}
+main{max-width:760px;margin:0 auto;padding:16px 16px 60px}
+header{display:flex;align-items:baseline;gap:10px;margin:6px 0 14px}
+h1{font-size:24px;margin:0;letter-spacing:.5px}
+header span{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+.card h2{font-size:17px;margin:0 0 10px}
+.drop{display:block;border:2px dashed var(--line);border-radius:14px;padding:28px 16px;text-align:center;cursor:pointer}
+.drop b{display:block;font-size:18px;margin-bottom:4px}
+.drop small{color:var(--mut)}
+input[type=file]{display:none}
+.tips{color:var(--mut);font-size:13px;margin:10px 0 0;padding-left:18px}
+.bar{height:8px;background:#0b1f15;border-radius:6px;overflow:hidden;margin:10px 0 4px}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#status{color:var(--mut);font-size:14px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px}
+.tabs button{flex:0 0 auto}
+button{background:#22503a;color:var(--txt);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px;font-family:inherit;cursor:pointer}
+button.on{background:var(--acc);color:#0b1f15;border-color:var(--acc);font-weight:700}
+button:disabled{opacity:.5}
+canvas#stage{width:100%;max-width:460px;display:block;margin:0 auto;border-radius:12px;background:#000}
+.ctrl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+.ctrl input[type=range]{flex:1 1 200px}
+select{background:#22503a;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px;font-family:inherit}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.m{background:#0f2a1d;border-radius:10px;padding:10px 12px}
+.m small{color:var(--mut);display:block;font-size:12px}
+.m b{font-size:20px}
+.m em{font-style:normal;font-size:12px;color:var(--mut)}
+.issue{border-left:4px solid var(--red);background:#0f2a1d;border-radius:8px;padding:10px 12px;margin:10px 0}
+.issue.ok{border-left-color:var(--acc)}
+.issue h3{margin:0 0 4px;font-size:15px}
+.issue p{margin:4px 0;font-size:14px}
+.issue .drill{color:var(--yel)}
+.issue button{margin-top:6px;font-size:13px;padding:6px 12px}
+.note{color:var(--mut);font-size:12.5px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+<header><h1>揮桿教練</h1><span>測試版｜上傳揮桿影片 → 自動分析 → 模擬修正慢動作</span></header>
+
+<section class="card" id="upload">
+  <label class="drop" for="file"><b>選擇或拍攝揮桿影片</b><small>從身後拍（看得到球往前飛的方向）、手機放腰的高度、全身入鏡</small></label>
+  <input type="file" id="file" accept="video/*">
+  <ul class="tips">
+    <li>一支影片一次揮桿，前後留 1～2 秒，長度 20 秒以內</li>
+    <li>影片只在你的手機上分析，不會上傳到任何地方</li>
+  </ul>
+  <div id="prog" class="hidden"><div class="bar"><i id="barI"></i></div><div id="status">準備中…</div></div>
+</section>
+
+<section class="card hidden" id="player">
+  <h2>模擬修正慢動作</h2>
+  <div class="tabs" id="tabs"></div>
+  <canvas id="stage" width="720" height="1280"></canvas>
+  <div class="ctrl">
+    <button id="play">▶ 播放</button>
+    <input type="range" id="seek" min="0" max="1000" value="0">
+    <select id="speed"><option value="0.25" selected>0.25 倍</option><option value="0.5">0.5 倍</option><option value="1">原速</option></select>
+    <button id="rec">下載影片</button>
+  </div>
+  <p class="note" id="simNote"></p>
+</section>
+
+<section class="card hidden" id="report">
+  <h2>分析結果</h2>
+  <div class="grid" id="metrics"></div>
+  <div id="issues"></div>
+  <p class="note">骨架由 AI 姿勢辨識自動量測，問題判斷依規則套用，僅供練習參考。只分析身體動作，抓不到球桿、桿面與揮桿路徑；從身後拍無法判斷轉肩幅度與左右晃動。</p>
+  <button onclick="location.reload()">分析另一支影片</button>
+</section>
+</main>
+
+<script type="module">
+import {PoseLandmarker,FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+const $=id=>document.getElementById(id);
+const FPS=30, MAXSEC=20, STORE_W=540;
+let VW,VH,frames=[],P=[],SIM={},K={},cur='all',playing=false,t=0,lastTs=0;
+
+// ---------- geometry helpers ----------
+const C=(p,a,b)=>[(p[a][0]+p[b][0])/2,(p[a][1]+p[b][1])/2];
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]], add=(a,b)=>[a[0]+b[0],a[1]+b[1]], mul=(a,s)=>[a[0]*s,a[1]*s];
+const len=v=>Math.hypot(v[0],v[1]);
+const deg=r=>r*180/Math.PI;
+let DIR=1; // +1 = golfer faces right in the frame
+function spine(p){const v=sub(C(p,11,12),C(p,23,24));return deg(Math.atan2(DIR*v[0],-v[1]));}
+function kneeAng(p){ // average knee flex angle (180 = straight)
+  const f=(h,k,a)=>{const u=sub(p[h],p[k]),w=sub(p[a],p[k]);return deg(Math.acos((u[0]*w[0]+u[1]*w[1])/(len(u)*len(w)+1e-9)));};
+  return (f(23,25,27)+f(24,26,28))/2;}
+const lerpP=(a,b,f)=>a.map((q,j)=>[q[0]*(1-f)+b[j][0]*f,q[1]*(1-f)+b[j][1]*f]);
+
+// ---------- 1. load + pose ----------
+$('file').onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  $('prog').classList.remove('hidden');
+  try{ await analyze(f); }catch(err){ console.error(err); setStatus('分析失敗：'+(err.message||err)+'。請換一支影片，或確認網路連線後重試。'); }
+};
+function setStatus(s,p){ $('status').textContent=s; if(p!=null) $('barI').style.width=(p*100).toFixed(0)+'%'; }
+
+async function analyze(file){
+  setStatus('載入 AI 姿勢模型（第一次約 10 秒）…',0.02);
+  const fs=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const opts=d=>({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task",delegate:d},runningMode:"VIDEO",numPoses:1,minPoseDetectionConfidence:.3,minTrackingConfidence:.3});
+  let lm; try{ lm=await PoseLandmarker.createFromOptions(fs,opts("GPU")); }catch{ lm=await PoseLandmarker.createFromOptions(fs,opts("CPU")); }
+
+  const v=document.createElement('video'); v.muted=true; v.playsInline=true; v.preload='auto';
+  v.src=URL.createObjectURL(file);
+  await new Promise((ok,no)=>{v.onloadeddata=ok; v.onerror=()=>no(new Error('這個影片格式無法讀取'));});
+  VW=v.videoWidth; VH=v.videoHeight;
+  const dur=Math.min(v.duration,MAXSEC), n=Math.floor(dur*FPS);
+  const sh=Math.round(STORE_W*VH/VW), oc=new OffscreenCanvas(STORE_W,sh), ox=oc.getContext('2d');
+  const raw=[];
+  for(let i=0;i<n;i++){
+    await new Promise(ok=>{v.onseeked=ok; v.currentTime=Math.min(i/FPS,v.duration-0.001);});
+    ox.drawImage(v,0,0,STORE_W,sh);
+    frames.push(await createImageBitmap(oc));
+    const r=lm.detectForVideo(oc,Math.round(i*1000/FPS));
+    raw.push(r.landmarks&&r.landmarks[0]?r.landmarks[0].map(q=>[q.x*VW,q.y*VH]):null);
+    if(i%5==0) setStatus(`辨識骨架中… ${i+1}/${n} 格`,0.05+0.85*i/n);
+  }
+  lm.close();
+  if(raw.filter(Boolean).length<n*0.6) throw new Error('影片中抓不到完整的人，請確認全身入鏡');
+  // fill gaps + smooth
+  for(let i=0;i<n;i++) if(!raw[i]){ let j=i;while(j<n&&!raw[j])j++; raw[i]=raw[j<n?j:i-1]||raw[i-1]; }
+  const w=[1,2,3,2,1],ws=9;
+  P=raw.map((_,i)=>raw[i].map((_,j)=>[0,1].map(c=>{let s=0;for(let k=-2;k<=2;k++){const ii=Math.min(n-1,Math.max(0,i+k));s+=raw[ii][j][c]*w[k+2];}return s/ws;})));
+  setStatus('判斷揮桿階段…',0.93);
+  findPhases(); measure(); buildSims(); renderReport();
+  setStatus('完成',1);
+  $('upload').classList.add('hidden'); $('player').classList.remove('hidden'); $('report').classList.remove('hidden');
+  selectSim(SIM.all?'all':Object.keys(SIM)[0]);
+}
+
+// ---------- 2. phases ----------
+function findPhases(){
+  const n=P.length, wr=P.map(p=>C(p,15,16));
+  const torso=len(sub(C(P[0],11,12),C(P[0],23,24)));
+  const sp=wr.map((q,i)=>i?len(sub(q,wr[i-1]))/torso:0);
+  let imp=0; sp.forEach((s,i)=>{if(s>sp[imp])imp=i;});           // fastest hands ≈ impact
+  let top=Math.max(0,imp-1); for(let i=Math.max(0,imp-Math.round(1.6*FPS));i<imp;i++) if(wr[i][1]<wr[top][1]) top=i; // highest hands before impact
+  const still=Math.max(...sp)*0.05; let a=top;
+  for(let i=top;i>0;i--){ if(sp[i]<still&&sp[i-1]<still&&sp[i-2<0?0:i-2]<still){a=i;break;} a=i; }
+  let im=top; for(let i=top;i<Math.min(n,top+Math.round(0.8*FPS));i++) if(wr[i][1]>wr[im][1]) im=i; // lowest hands after top
+  const pre=Math.max(0,a-Math.round(0.7*FPS)), end=Math.min(n-1,im+Math.round(0.9*FPS));
+  const s0=sub(C(P[a],11,12),C(P[a],23,24)); DIR=Math.sign((P[a][15][0]+P[a][16][0])/2-C(P[a],23,24)[0])||1;
+  K={A:a,TOP:top,IMP:im,PRE:pre,END:end,torso:len(s0)};
+}
+
+// ---------- 3. measure + rules ----------
+let M={},ISSUES=[];
+function measure(){
+  const {A,TOP,IMP,torso}=K, a=P[A];
+  const headRise=(p)=> (a[0][1]-p[0][1])/torso*100; // % torso, + = higher
+  let minH=1e9,maxH=-1e9; for(let i=A;i<=IMP;i++){const h=headRise(P[i]);minH=Math.min(minH,h);maxH=Math.max(maxH,h);}
+  const tb=(TOP-A)/FPS, td=(IMP-TOP)/FPS;
+  M={spA:spine(P[A]),spT:spine(P[TOP]),spI:spine(P[IMP]),headT:headRise(P[TOP]),headRange:maxH-minH,
+     kneeA:kneeAng(P[A]),kneeT:kneeAng(P[TOP]),tb,td,ratio:tb/Math.max(td,1/FPS),
+     hipShift:DIR*(C(P[IMP],23,24)[0]-C(a,23,24)[0])/torso*100};
+  ISSUES=[];
+  if(M.spA-M.spT>6) ISSUES.push({id:'standup',sim:'spine',title:'上桿時身體站起來',
+    why:`前傾角從準備的 ${M.spA.toFixed(0)}° 掉到頂點的 ${M.spT.toFixed(0)}°，頭也${M.headT>0?'升高':'跟著動'}。準備時的身體角度沒有保住，擊球時只能靠手臨時調整。`,
+    drill:'臀部貼牆：擺好姿勢屁股輕碰牆，上桿到頂都不要離開牆，先空揮慢動作。'});
+  if(M.headRange>10&&M.spI>M.spT+3) ISSUES.push({id:'bob',sim:'all',title:'下桿時又蹲回去（上下起伏）',
+    why:`上桿站高、下桿又往下蹲，頭的高低變化約軀幹長度的 ${M.headRange.toFixed(0)}%。每次擊球高度不同，容易打薄、打厚交替。`,
+    drill:'對鏡子或牆上貼條膠帶在頭頂高度，揮桿全程頭不要碰到或離開那條線。'});
+  if(M.spA-M.spI>4) ISSUES.push({id:'impact',sim:'all',title:'擊球時身體比準備時直',
+    why:`擊球前傾角 ${M.spI.toFixed(0)}°，比準備時少了 ${(M.spA-M.spI).toFixed(0)}°。球和身體之間的空間變了，擊球點容易偏到桿跟或打薄。`,
+    drill:'半揮桿練習：只打腰到腰，專心讓胸口在擊球後才抬起來。'});
+  if(M.kneeT-M.kneeA>12) ISSUES.push({id:'knee',sim:'lower',title:'上桿時膝蓋伸直',
+    why:`膝蓋角度從 ${M.kneeA.toFixed(0)}° 變成 ${M.kneeT.toFixed(0)}°（越大越直）。下盤沒穩住，力量會從腳底流失。`,
+    drill:'雙膝間夾一顆球或捲起的毛巾，上桿時右膝保持彎曲、球不掉。'});
+  if(M.hipShift>8) ISSUES.push({id:'early',sim:'lower',title:'擊球時臀部往球的方向頂',
+    why:`擊球時臀部往球的方向移了約軀幹長度的 ${M.hipShift.toFixed(0)}%（提早起身）。手沒有空間通過，容易推右或打到桿跟。`,
+    drill:'臀部貼牆（或球袋）：從上桿到擊球，屁股都不要離開牆。'});
+  if(M.ratio<2.2||M.ratio>4.2) ISSUES.push({id:'tempo',sim:'tempo',title:M.ratio<2.2?'上桿太快（節奏偏急）':'下桿偏慢（節奏拖）',
+    why:`上桿 ${M.tb.toFixed(2)} 秒、下桿 ${M.td.toFixed(2)} 秒，比例 ${M.ratio.toFixed(1)}：1。一般建議約 3：1。`,
+    drill:'口念「一、二、三」上桿、「打」下桿，或用節拍器 App 練習。'});
+}
+
+// ---------- 4. simulations ----------
+function simulate(fx){
+  const {A,IMP,END}=K, a=P[A], aH=C(a,23,24), aS=C(a,11,12), aSp=sub(aS,aH), nose0=sub(a[0],aS);
+  return P.map((o,i)=>{
+    if(i<=A) return o;
+    let w=Math.min(1,(i-A)/6); if(i>IMP) w*=Math.max(0,1-(i-IMP)/Math.max(1,END-IMP)); if(w<=0) return o;
+    const c=o.map(q=>q.slice());
+    if(fx.lower) for(const j of [23,24,25,26,27,28,29,30,31,32]) c[j]=a[j].slice();
+    const hip=C(c,23,24), oS=C(o,11,12), oSp=sub(oS,C(o,23,24));
+    const nS=fx.spine? add(hip,mul(aSp,len(oSp)/len(aSp))) : add(hip,oSp);
+    const d=sub(nS,oS);
+    for(let j=0;j<23;j++) c[j]=add(o[j],d);
+    if(fx.spine){ const hc=add(nS,nose0), dd=sub(hc,c[0]); for(let j=0;j<11;j++) c[j]=add(c[j],dd); }
+    return lerpP(o,c,w);
+  });
+}
+function buildSims(){
+  const ids=new Set(ISSUES.map(x=>x.sim));
+  SIM={};
+  if(ISSUES.length) SIM.all={label:'全部修正',P:simulate({lower:1,spine:1}),note:'維持準備時的前傾角、頭的位置與下半身，擊球後才自然站起收桿。'};
+  if(ids.has('spine')) SIM.spine={label:'維持前傾',P:simulate({spine:1}),note:'只修正上半身：前傾角與頭的位置保持準備時的樣子，下半身照她原本的動作。'};
+  if(ids.has('lower')) SIM.lower={label:'下半身穩定',P:simulate({lower:1}),note:'只修正下半身：臀部、膝蓋維持準備時的位置，上半身跟著動。'};
+  if(ids.has('tempo')) SIM.tempo={label:'節奏 3:1',P,tempo:true,note:'動作不變，只把上桿和下桿的時間調成 3：1，感受建議的節奏。'};
+  if(!ISSUES.length) SIM.all={label:'你的揮桿',P,note:'沒有找到明顯問題，這是你的揮桿骨架。'};
+}
+
+// ---------- 5. rendering ----------
+const cv=$('stage'), g=cv.getContext('2d'), CW=720, CH=1280;
+const RED='#ff5a5a', GRN='#57e06c', GREY='rgba(170,170,170,.55)';
+const E=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32]];
+let CROP;
+function computeCrop(){
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(let i=K.PRE;i<=K.END;i++) for(const q of P[i]){x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1]);}
+  const bh=y1-y0, aspect=CW/700;
+  let h=Math.max(bh*1.55,(x1-x0)*1.5/aspect), w=h*aspect;
+  if(w>VW){w=VW;h=w/aspect;} if(h>VH){h=VH;w=h*aspect;}
+  let cx=(x0+x1)/2, cy=y1-bh*0.62;
+  let sx=Math.min(Math.max(cx-w/2,0),VW-w), sy=Math.min(Math.max(cy-h/2,0),VH-h);
+  CROP={sx,sy,w,h,s:700/h};
+}
+function timeMap(sim,T){ // T: display timeline in source frames; tempo sim warps the swing
+  if(!sim.tempo) return T;
+  const {A,TOP,IMP}=K, tb=TOP-A, td=IMP-TOP, nb=td*3; // stretch backswing so ratio 3:1
+  if(M.ratio>=3){ const nd=tb/3; if(T<A) return T; if(T<A+tb) return T; if(T<A+tb+nd) return TOP+(T-A-tb)*td/nd; return IMP+(T-A-tb-nd); }
+  if(T<A) return T; if(T<A+nb) return A+(T-A)*tb/nb; if(T<A+nb+td) return TOP+(T-A-nb); return IMP+(T-A-nb-td);
+}
+function timelineLen(sim){ const n=P.length-1; if(!sim.tempo) return n; const {A,TOP,IMP}=K; return M.ratio>=3? n-(TOP-A)+(TOP-A)+((TOP-A)/3-(IMP-TOP)) : n+((IMP-TOP)*3-(TOP-A)); }
+const at=(arr,t)=>{const i=Math.floor(t),f=t-i,j=Math.min(i+1,arr.length-1);return f?lerpP(arr[i],arr[j],f):arr[i];};
+function skel(p,col,th,s,ox,oy){
+  g.strokeStyle=col; g.fillStyle=col; g.lineWidth=th; g.lineCap='round';
+  const q=k=>[p[k][0]*s+ox,p[k][1]*s+oy];
+  g.beginPath(); for(const [a,b] of E){const A=q(a),B=q(b);g.moveTo(A[0],A[1]);g.lineTo(B[0],B[1]);} g.stroke();
+  for(const k of [11,12,13,14,15,16,23,24,25,26,27,28]){const A=q(k);g.beginPath();g.arc(A[0],A[1],th*0.9,0,7);g.fill();}
+  const h=q(0); g.beginPath(); g.arc(h[0],h[1],K.torso*0.14*s,0,7); g.stroke();
+}
+function phaseOf(src){ const {A,TOP,IMP}=K; if(src<A+2)return'準備'; if(src<TOP-1)return'上桿'; if(src<TOP+3)return'頂點'; if(src<IMP-1)return'下桿'; if(src<IMP+2)return'擊球'; return'送桿・收桿'; }
+function txt(s,x,y,size,col,align='left',bold=false){g.font=`${bold?'700 ':''}${size}px "PingFang TC","Microsoft JhengHei",sans-serif`;g.textAlign=align;g.lineWidth=5;g.strokeStyle='rgba(0,0,0,.85)';g.strokeText(s,x,y);g.fillStyle=col;g.fillText(s,x,y);}
+function draw(T){
+  const sim=SIM[cur], src=Math.min(timeMap(sim,T),P.length-1);
+  g.fillStyle='#14231b'; g.fillRect(0,0,CW,CH);
+  // video frame (crossfade between frames)
+  const i=Math.floor(src),f=src-i, fs=STORE_W/VW;
+  const drawF=(k,al)=>{g.globalAlpha=al;g.drawImage(frames[Math.min(k,frames.length-1)],CROP.sx*fs,CROP.sy*fs,CROP.w*fs,CROP.h*fs,0,60,CW,700);};
+  drawF(i,1); if(f>0.01&&i+1<frames.length) drawF(i+1,f); g.globalAlpha=1;
+  g.save(); g.beginPath(); g.rect(0,60,CW,700); g.clip();
+  const ox=-CROP.sx*CROP.s, oy=60-CROP.sy*CROP.s, real=at(P,src), fix=sim.tempo?real:at(sim.P,src);
+  // address spine reference
+  const a=P[K.A], h=C(a,23,24), sv=sub(C(a,11,12),h);
+  g.strokeStyle='rgba(255,211,110,.8)'; g.lineWidth=2; g.setLineDash([8,6]); g.beginPath();
+  g.moveTo(h[0]*CROP.s+ox,h[1]*CROP.s+oy); g.lineTo((h[0]+sv[0]*1.6)*CROP.s+ox,(h[1]+sv[1]*1.6)*CROP.s+oy); g.stroke(); g.setLineDash([]);
+  if(!sim.tempo) skel(fix,GRN,4,CROP.s,ox,oy);
+  skel(real,sim.tempo?GRN:RED,4,CROP.s,ox,oy);
+  g.restore();
+  txt('揮桿模擬修正｜'+sim.label,20,42,30,'#fff','left',true);
+  txt(`慢動作 ${$('speed').value} 倍`,CW-20,42,22,'#cfe','right');
+  // legend
+  txt(sim.tempo?'● 綠＝調整節奏後（動作不變）':'● 紅＝實際　● 綠＝模擬修正　灰＝準備姿勢　┅ 黃＝前傾角',20,795,20,'#dde');
+  // stick panels
+  const panels=sim.tempo?[[real,GRN,'節奏 3：1']]:[[real,RED,'現在的動作'],[fix,GRN,'模擬修正後']];
+  const pw=CW/panels.length, bodyH=Math.abs(((a[27][1]+a[28][1])/2)-a[0][1]), s=300/bodyH;
+  panels.forEach(([p,col,lab],k)=>{
+    const px=k*pw; g.fillStyle='#1e3428'; g.fillRect(px+8,810,pw-16,380);
+    const ox2=px+pw/2-h[0]*s, oy2=1150-((a[27][1]+a[28][1])/2)*s;
+    skel(a,GREY,2,s,ox2,oy2); skel(p,col,5,s,ox2,oy2);
+    txt(lab,px+22,842,22,col,'left',true);
+    txt(`前傾角 ${spine(p).toFixed(0)}°`,px+22,1178,22,col);
+  });
+  const ph=phaseOf(src);
+  txt('【'+ph+'】',20,1232,26,'#ffd36e','left',true);
+  txt(caption(ph),130,1232,22,'#ffe9b0');
+  if(holdLabel) txt(holdLabel,CW/2,740,30,'#ffd36e','center',true);
+}
+function caption(ph){
+  const r=M; const map={
+    '準備':'先看準備姿勢：膝蓋彎、上身前傾',
+    '上桿':SIM[cur].tempo?'上桿放慢，數「一、二、三」':(r.spA-r.spT>6?'她邊上桿邊站起來；綠色維持前傾':'上桿維持身體角度'),
+    '頂點':SIM[cur].tempo?'頂點稍停，再開始下桿':`頂點前傾 她 ${r.spT.toFixed(0)}° → 建議 ${r.spA.toFixed(0)}°`,
+    '下桿':'臀部和頭留在原本的高度',
+    '擊球':`擊球前傾 她 ${r.spI.toFixed(0)}° → 建議 ${r.spA.toFixed(0)}°`,
+    '送桿・收桿':'擊球後再自然站起收桿'};
+  return map[ph];
+}
+// playback with holds at top & impact
+let holdLabel=null,holdLeft=0,holdsDone=new Set();
+function startT(){return Math.max(0,K.PRE);}
+function endT(){const sim=SIM[cur];return Math.min(timelineLen(sim),K.END+(sim.tempo?(timelineLen(sim)-(P.length-1)):0));}
+function tick(ts){
+  if(!playing) return;
+  const dt=Math.min(0.1,(ts-(lastTs||ts))/1000); lastTs=ts;
+  if(holdLeft>0){ holdLeft-=dt; if(holdLeft<=0) holdLabel=null; }
+  else{
+    t+=dt*FPS*parseFloat($('speed').value);
+    const src=timeMap(SIM[cur],t);
+    for(const [key,lab] of [['TOP','上桿頂點'],['IMP','擊球瞬間']]){
+      if(!holdsDone.has(key)&&src>=K[key]){ holdsDone.add(key); holdLabel=lab; holdLeft=1.2; t=invTime(K[key]); }
+    }
+    if(t>=endT()){ t=endT(); draw(t); onEnd(); return; }
+  }
+  draw(t); $('seek').value=Math.round((t-startT())/(endT()-startT())*1000);
+  requestAnimationFrame(tick);
+}
+function invTime(src){ let lo=0,hi=timelineLen(SIM[cur]); for(let k=0;k<30;k++){const m=(lo+hi)/2; if(timeMap(SIM[cur],m)<src) lo=m; else hi=m;} return hi; }
+let onEnd=()=>{ playing=false; $('play').textContent='▶ 播放'; };
+function play(){ if(t>=endT()-0.01){t=startT();} holdsDone=new Set([...holdsDone].filter(k=>timeMap(SIM[cur],t)>=K[k])); playing=true; lastTs=0; $('play').textContent='❚❚ 暫停'; requestAnimationFrame(tick); }
+function pause(){ playing=false; $('play').textContent='▶ 播放'; }
+$('play').onclick=()=>playing?pause():play();
+$('seek').oninput=e=>{ pause(); holdLabel=null; t=startT()+e.target.value/1000*(endT()-startT()); holdsDone=new Set(['TOP','IMP'].filter(k=>timeMap(SIM[cur],t)>=K[k])); draw(t); };
+$('speed').onchange=()=>draw(t);
+function selectSim(id){
+  cur=id; pause(); holdLabel=null; holdsDone=new Set(); t=startT();
+  $('tabs').innerHTML=''; for(const [k,s] of Object.entries(SIM)){const b=document.createElement('button');b.textContent=s.label;if(k==cur)b.className='on';b.onclick=()=>selectSim(k);$('tabs').appendChild(b);}
+  $('simNote').textContent=SIM[cur].note;
+  if(!CROP) computeCrop(); draw(t);
+}
+window.selectSim=id=>{selectSim(id);$('player').scrollIntoView({behavior:'smooth'});};
+
+// ---------- 6. record ----------
+$('rec').onclick=async()=>{
+  const types=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'];
+  const type=types.find(x=>window.MediaRecorder&&MediaRecorder.isTypeSupported(x));
+  if(!type){ alert('這個瀏覽器不支援錄影下載'); return; }
+  const rec=new MediaRecorder(cv.captureStream(30),{mimeType:type,videoBitsPerSecond:6e6}), chunks=[];
+  rec.ondataavailable=e=>chunks.push(e.data);
+  rec.onstop=()=>{ const b=new Blob(chunks,{type}); const u=URL.createObjectURL(b); const l=document.createElement('a'); l.href=u; l.download=`揮桿模擬_${SIM[cur].label}.${type.includes('mp4')?'mp4':'webm'}`; l.click(); $('rec').disabled=false; $('rec').textContent='下載影片'; };
+  $('rec').disabled=true; $('rec').textContent='錄製中…';
+  t=startT(); holdsDone=new Set(); holdLabel=null; rec.start();
+  const prevEnd=onEnd; onEnd=()=>{ prevEnd(); onEnd=prevEnd; setTimeout(()=>rec.stop(),600); };
+  play();
+};
+
+// ---------- 7. report ----------
+function renderReport(){
+  const m=M, cell=(l,v,e)=>`<div class="m"><small>${l}</small><b>${v}</b> <em>${e||''}</em></div>`;
+  $('metrics').innerHTML=
+    cell('前傾角 準備 → 頂點 → 擊球',`${m.spA.toFixed(0)}° → ${m.spT.toFixed(0)}° → ${m.spI.toFixed(0)}°`)+
+    cell('頭部上下起伏',`${m.headRange.toFixed(0)}%`,'軀幹長度')+
+    cell('膝蓋角度 準備 → 頂點',`${m.kneeA.toFixed(0)}° → ${m.kneeT.toFixed(0)}°`)+
+    cell('節奏 上桿：下桿',`${m.ratio.toFixed(1)} : 1`,`${m.tb.toFixed(2)}s / ${m.td.toFixed(2)}s`);
+  $('issues').innerHTML=(ISSUES.length?'':`<div class="issue ok"><h3>沒有找到明顯問題</h3><p>身體角度和節奏都在合理範圍內。</p></div>`)+
+    ISSUES.map((x,k)=>`<div class="issue"><h3>${k+1}. ${x.title}</h3><p>${x.why}</p><p class="drill">練習：${x.drill}</p>${SIM[x.sim]?`<button onclick="selectSim('${x.sim}')">▶ 看這項的模擬慢動作</button>`:''}</div>`).join('');
+}
+</script>
+</body>
+</html>
