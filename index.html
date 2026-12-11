@@ -132,8 +132,24 @@ table.cmp .y{color:#ff8a8a;font-weight:700} table.cmp .p{color:#7cc4ff;font-weig
 </section>
 </main>
 
+<div id="inapp" class="card hidden" style="border:1px solid #ffd36e"><b>建議用 Safari 或 Chrome 開啟</b><p class="note" style="margin:6px 0 10px">LINE／Facebook 內建的瀏覽器可能無法分析影片。</p><a id="openExt" class="drop" style="padding:12px;display:block;text-align:center;color:#ffd36e;font-weight:700;text-decoration:none" href="#">用外部瀏覽器開啟</a><p class="note">沒反應的話：點右上角「⋯」→「用預設瀏覽器開啟」。</p></div>
+<script>
+(function(){
+  var ua=navigator.userAgent||'';
+  var showErr=function(m){var st=document.getElementById('status'),pg=document.getElementById('prog');if(!st)return;pg.classList.remove('hidden');st.textContent='出錯了：'+m+'。請截圖傳給我們，或改用 Safari／Chrome 開啟再試。';};
+  window.addEventListener('error',function(e){showErr(e.message||'程式錯誤');});
+  window.addEventListener('unhandledrejection',function(e){showErr((e.reason&&e.reason.message)||String(e.reason));});
+  if(/ Line\/|FBAN|FBAV|Instagram/i.test(ua)){
+    var box=document.getElementById('inapp'),a=document.getElementById('openExt'),u=location.href.split('#')[0];
+    a.href=/ Line\//i.test(ua)?u+(u.indexOf('?')<0?'?':'&')+'openExternalBrowser=1':u;
+    var up=document.getElementById('upload');up.parentNode.insertBefore(box,up);box.classList.remove('hidden');
+  }
+  setTimeout(function(){if(!window.APP_READY)showErr('程式沒有啟動（瀏覽器可能太舊）');},8000);
+})();
+</script>
 <script type="module">
-import {PoseLandmarker,FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+let MP=null; // MediaPipe 改成需要時才載入，網路慢也不會讓整個頁面失效
+const withTimeout=(pr,ms,msg)=>Promise.race([pr,new Promise((_,no)=>setTimeout(()=>no(new Error(msg)),ms))]);
 
 const $=id=>document.getElementById(id);
 const FPS=30, MAXSEC=20, STORE_W=540;
@@ -194,35 +210,45 @@ function kneeAng(p){ // average knee flex angle (180 = straight)
 const lerpP=(a,b,f)=>a.map((q,j)=>[q[0]*(1-f)+b[j][0]*f,q[1]*(1-f)+b[j][1]*f]);
 
 // ---------- 1. load + pose ----------
+window.APP_READY=true;
 $('file').onchange=async e=>{
   const f=e.target.files[0]; if(!f) return;
-  $('prog').classList.remove('hidden');
-  try{ await analyze(f); }catch(err){ console.error(err); setStatus('分析失敗：'+(err.message||err)+'。請換一支影片，或確認網路連線後重試。'); }
+  $('prog').classList.remove('hidden'); setStatus('準備中…',0.01);
+  try{ await analyze(f); }catch(err){ console.error(err); let m=String(err.message||err); if(/fetch|import|network|load/i.test(m)&&!/[一-鿿]/.test(m)) m='AI 模型下載失敗（網路不穩或被擋）'; setStatus('分析失敗：'+m+'。請確認網路後重試，或改用 Safari／Chrome 開啟。'); }
 };
 function setStatus(s,p){ $('status').textContent=s; if(p!=null) $('barI').style.width=(p*100).toFixed(0)+'%'; }
 
 async function analyze(file){
   setStatus('載入 AI 姿勢模型（第一次約 10 秒）…',0.02);
-  const fs=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  if(!MP) MP=await withTimeout(import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs"),40000,'AI 模型下載逾時，請確認網路後重試');
+  const {PoseLandmarker,FilesetResolver}=MP;
+  const fs=await withTimeout(FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"),40000,'AI 模型下載逾時，請確認網路後重試');
   const opts=d=>({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task",delegate:d},runningMode:"VIDEO",numPoses:1,minPoseDetectionConfidence:.3,minTrackingConfidence:.3});
-  let lm; try{ lm=await PoseLandmarker.createFromOptions(fs,opts("GPU")); }catch{ lm=await PoseLandmarker.createFromOptions(fs,opts("CPU")); }
+  let lm; try{ lm=await withTimeout(PoseLandmarker.createFromOptions(fs,opts("GPU")),25000,'gpu'); }catch{ lm=await withTimeout(PoseLandmarker.createFromOptions(fs,opts("CPU")),60000,'AI 模型載入逾時，請確認網路後重試'); }
+  setStatus('讀取影片中…',0.04);
 
-  const v=document.createElement('video'); v.muted=true; v.playsInline=true; v.preload='auto';
-  v.src=URL.createObjectURL(file);
-  await new Promise((ok,no)=>{v.onloadeddata=ok; v.onerror=()=>no(new Error('這個影片格式無法讀取'));});
+  const v=document.createElement('video'); v.muted=true; v.playsInline=true; v.setAttribute('playsinline',''); v.setAttribute('muted',''); v.preload='auto';
+  v.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+  document.body.appendChild(v);   // iPhone Safari：影片要放進頁面才會載入畫面
+  v.src=URL.createObjectURL(file); v.load();
+  await withTimeout(new Promise((ok,no)=>{ if(v.readyState>=1) ok(); v.onloadedmetadata=ok; v.onerror=()=>no(new Error('這個影片格式無法讀取'));}),20000,'影片讀不進來，請換一支影片或改用 Safari／Chrome');
+  try{ await withTimeout(v.play(),3000,'play'); v.pause(); }catch{}   // 有些手機要先播一下才給畫面
+  const seek=tt=>new Promise(ok=>{ const done=()=>{clearTimeout(to);ok();}; const to=setTimeout(done,4000); v.onseeked=done; v.currentTime=tt; });
+  if(!v.videoWidth) await seek(0);
+  if(!v.videoWidth||!isFinite(v.duration)) throw new Error('影片讀不進來，請換一支影片或改用 Safari／Chrome');
   VW=v.videoWidth; VH=v.videoHeight;
   const dur=Math.min(v.duration,MAXSEC), n=Math.floor(dur*FPS);
-  const sh=Math.round(STORE_W*VH/VW), oc=new OffscreenCanvas(STORE_W,sh), ox=oc.getContext('2d');
+  const sh=Math.round(STORE_W*VH/VW), oc=(typeof OffscreenCanvas!=='undefined')?new OffscreenCanvas(STORE_W,sh):Object.assign(document.createElement('canvas'),{width:STORE_W,height:sh}), ox=oc.getContext('2d');
   const raw=[];
   for(let i=0;i<n;i++){
-    await new Promise(ok=>{v.onseeked=ok; v.currentTime=Math.min(i/FPS,v.duration-0.001);});
+    await seek(Math.min(i/FPS,v.duration-0.001));
     ox.drawImage(v,0,0,STORE_W,sh);
     frames.push(await createImageBitmap(oc));
     const r=lm.detectForVideo(oc,Math.round(i*1000/FPS));
     raw.push(r.landmarks&&r.landmarks[0]?r.landmarks[0].map(q=>[q.x*VW,q.y*VH]):null);
     if(i%5==0) setStatus(`辨識骨架中… ${i+1}/${n} 格`,0.05+0.85*i/n);
   }
-  lm.close();
+  lm.close(); v.remove();
   if(raw.filter(Boolean).length<n*0.6) throw new Error('影片中抓不到完整的人，請確認全身入鏡');
   // fill gaps + smooth
   for(let i=0;i<n;i++) if(!raw[i]){ let j=i;while(j<n&&!raw[j])j++; raw[i]=raw[j<n?j:i-1]||raw[i-1]; }
