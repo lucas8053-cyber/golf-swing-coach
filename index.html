@@ -104,6 +104,7 @@ table.cmp .y{color:#ff8a8a;font-weight:700} table.cmp .p{color:#7cc4ff;font-weig
   <input type="file" id="file" accept="video/*">
   <ul class="tips">
     <li>一支影片一次揮桿，前後留 1～2 秒，長度 20 秒以內</li>
+    <li>也可以站在球友正前方（面對面）拍，App 會自動判斷角度：正後方看前傾角，正面看左右晃動和重心</li>
     <li>影片只在你的手機上分析，不會上傳到任何地方</li>
   </ul>
   <div id="prog" class="hidden"><div class="bar"><i id="barI"></i></div><div id="status">準備中…</div></div>
@@ -124,10 +125,11 @@ table.cmp .y{color:#ff8a8a;font-weight:700} table.cmp .p{color:#7cc4ff;font-weig
 
 <section class="card hidden" id="report">
   <h2>分析結果</h2>
+  <p class="note" id="viewTag" style="color:#ffd36e;margin-top:-4px"></p>
   <div class="grid" id="metrics"></div>
   <div id="issues"></div>
   <div id="cmpBox" class="hidden"><h2 style="margin-top:16px">你 vs 職業選手</h2><table class="cmp" id="cmp"></table><p class="note" id="cmpNote"></p></div>
-  <p class="note">骨架由 AI 姿勢辨識自動量測，問題判斷依規則套用，僅供練習參考。只分析身體動作，抓不到球桿、桿面與揮桿路徑；從身後拍無法判斷轉肩幅度與左右晃動。</p>
+  <p class="note" id="viewNote"></p>
   <button onclick="location.reload()">分析另一支影片</button>
 </section>
 </main>
@@ -153,7 +155,7 @@ const withTimeout=(pr,ms,msg)=>Promise.race([pr,new Promise((_,no)=>setTimeout((
 
 const $=id=>document.getElementById(id);
 const FPS=30, MAXSEC=20, STORE_W=540;
-let VW,VH,frames=[],P=[],SIM={},K={},cur='all',playing=false,t=0,lastTs=0;
+let VW,VH,frames=[],P=[],VALID=[],SIM={},K={},cur='all',playing=false,t=0,lastTs=0;
 
 // ---------- geometry helpers ----------
 const C=(p,a,b)=>[(p[a][0]+p[b][0])/2,(p[a][1]+p[b][1])/2];
@@ -161,6 +163,7 @@ const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]], add=(a,b)=>[a[0]+b[0],a[1]+b[1]], mul=(a
 const len=v=>Math.hypot(v[0],v[1]);
 const deg=r=>r*180/Math.PI;
 let DIR=1; // +1 = golfer faces right in the frame
+let VIEW='dtl', TGT=1; // VIEW: dtl=正後方 face=正面；TGT: 正面時目標方向（+1=畫面右）
 let HAND=(()=>{try{return localStorage.getItem('hand')||'R'}catch{return 'R'}})();
 const trail=()=>HAND=='R'?'右':'左';
 function setHand(h){HAND=h;try{localStorage.setItem('hand',h)}catch{}
@@ -250,31 +253,50 @@ async function analyze(file){
   }
   lm.close(); v.remove();
   if(raw.filter(Boolean).length<n*0.6) throw new Error('影片中抓不到完整的人，請確認全身入鏡');
+  // 可信的畫格：有抓到人、臀部沒有瞬間跳位（拍的人移動手機、人走出畫面時骨架會亂跳），前後 2 格也都要可信
+  const ok=raw.map((r,i)=>{ if(!r) return false; const q=raw[i-1]; if(!q) return true;
+    const T=len(sub(C(r,11,12),C(r,23,24)))||1; return len(sub(C(r,23,24),C(q,23,24)))<0.35*T; });
+  VALID=ok.map((_,i)=>[-2,-1,0,1,2].every(k=>{const j=i+k;return j<0||j>=n||ok[j];}));
   // fill gaps + smooth
   for(let i=0;i<n;i++) if(!raw[i]){ let j=i;while(j<n&&!raw[j])j++; raw[i]=raw[j<n?j:i-1]||raw[i-1]; }
   const w=[1,2,3,2,1],ws=9;
   P=raw.map((_,i)=>raw[i].map((_,j)=>[0,1].map(c=>{let s=0;for(let k=-2;k<=2;k++){const ii=Math.min(n-1,Math.max(0,i+k));s+=raw[ii][j][c]*w[k+2];}return s/ws;})));
   setStatus('判斷揮桿階段…',0.93);
-  findPhases(); measure(); await prosReady; PRO=pickPro(); buildSims(); renderReport();
+  detectView(); findPhases(); VIEW=='face'?measureFace():measure(); await prosReady; PRO=VIEW=='face'?null:pickPro(); buildSims(); renderReport();
   setStatus('完成',1);
   $('upload').classList.add('hidden'); $('player').classList.remove('hidden'); $('report').classList.remove('hidden');
   selectSim(SIM.all?'all':Object.keys(SIM)[0]);
 }
 
 // ---------- 2. phases ----------
+function detectView(){ // 正面拍：兩腳左右分開、雙肩看起來寬；正後方拍：兩腳、雙肩幾乎重疊
+  const med=a=>{a=a.slice().sort((x,y)=>x-y);return a[a.length>>1];};
+  const T=p=>Math.max(1e-6,len(sub(C(p,11,12),C(p,23,24))));
+  const ft=med(P.map(p=>Math.abs(p[27][0]-p[28][0])/T(p))), sh=med(P.map(p=>Math.abs(p[11][0]-p[12][0])/T(p)));
+  VIEW=(ft>0.55||(ft>0.4&&sh>0.6))?'face':'dtl';
+}
 function findPhases(){
   const n=P.length, wr=P.map(p=>C(p,15,16));
   const torso=len(sub(C(P[0],11,12),C(P[0],23,24)));
   const sp=wr.map((q,i)=>i?len(sub(q,wr[i-1]))/torso:0);
-  let imp=0; sp.forEach((s,i)=>{if(s>sp[imp])imp=i;});           // fastest hands ≈ impact
-  let top=Math.max(0,imp-1); for(let i=Math.max(0,imp-Math.round(1.6*FPS));i<imp;i++) if(wr[i][1]<wr[top][1]) top=i; // highest hands before impact
+  let imp=Math.max(0,VALID.indexOf(true)); sp.forEach((s,i)=>{if(VALID[i]&&VALID[i-1]&&s>sp[imp])imp=i;});           // fastest hands ≈ impact（只看可信畫格）
+  // 正面拍：手在頂點會繞到頭後面、骨架容易抖出假的高點，只在擊球前 0.7 秒內找（下桿通常 0.25～0.5 秒）
+  let top=Math.max(0,imp-1); for(let i=Math.max(0,imp-Math.round((VIEW=='face'?0.7:1.6)*FPS));i<imp;i++) if(wr[i][1]<wr[top][1]) top=i; // highest hands before impact
+  if(VIEW=='face'){ const y0=wr[top][1]; while(top+1<imp-1&&wr[top+1][1]<y0+0.06*torso) top++; } // 頂點停住時，取「開始下桿前」那一刻
   let im=top; for(let i=top;i<Math.min(n,top+Math.round(0.8*FPS));i++) if(wr[i][1]>wr[im][1]) im=i; // lowest hands after top
   // address: first walk back until hands are down near impact height (the top itself is a still moment), then find stillness
   let j=top; while(j>0&&wr[j][1]<wr[im][1]-0.15*torso) j--;
   const still=0.012; let a=j;
+  if(VIEW=='face'){ // 正面：準備＝頂點前最後一個「手在低處、在兩腳中間、靜止」的時刻（避免把上桿中途停頓當成準備）
+    let low=-1e9; for(let i=0;i<top;i++) low=Math.max(low,wr[i][1]);
+    const home=i=>wr[i][1]>low-0.25*torso && Math.abs(wr[i][0]-C(P[i],27,28)[0])<0.4*torso;
+    a=-1; for(let i=top-1;i>=2;i--) if(home(i)&&sp[i]<still&&sp[i-1]<still&&sp[i-2]<still){a=i;break;}
+    if(a<0){ for(let i=top-1;i>=0;i--) if(home(i)){a=i;break;} if(a<0) a=j; }
+  } else
   for(let i=j;i>1;i--){ if(sp[i]<still&&sp[i-1]<still&&sp[i-2]<still){a=i;break;} a=i; }
-  const pre=Math.max(0,a-Math.round(0.7*FPS)), end=Math.min(n-1,im+Math.round(0.9*FPS));
+  const pre=Math.max(0,a-Math.round(0.7*FPS)); let end=im; while(end<Math.min(n-1,im+Math.round(0.9*FPS))&&VALID[end+1]) end++;
   const s0=sub(C(P[a],11,12),C(P[a],23,24)); DIR=Math.sign((P[a][15][0]+P[a][16][0])/2-C(P[a],23,24)[0])||1;
+  if(VIEW=='face'){ TGT=-Math.sign(wr[top][0]-wr[a][0])||(HAND=='R'?1:-1); DIR=TGT; }
   K={A:a,TOP:top,IMP:im,PRE:pre,END:end,torso:len(s0)};
 }
 
@@ -309,12 +331,49 @@ function measure(){
     drill:'口念「一、二、三」上桿、「打」下桿，或用節拍器 App 練習。'});
 }
 
+function measureFace(){
+  const {A,TOP,IMP,END,torso}=K, a=P[A];
+  // 位置一律量「相對兩腳中間」，手持拍攝鏡頭跟著轉也不受影響；往目標方向為正，單位：軀幹長 %
+  const TL=i=>len(sub(C(P[i],11,12),C(P[i],23,24)))||torso; // 每格自己的軀幹長（手機靠近、拉遠也不影響）
+  const R=(i,q)=>TGT*(q[0]-C(P[i],27,28)[0])/TL(i)*100, head=i=>R(i,P[i][0]), hip=i=>R(i,C(P[i],23,24));
+  let away=0; for(let i=A;i<=TOP;i++) away=Math.max(away,head(A)-head(i));
+  const wr=P.map(p=>C(p,15,16));
+  const lead=TGT*a[27][0]>TGT*a[28][0]?27:28;
+  let run=0,best=0; for(let i=A+2;i<TOP-Math.round(0.25*FPS);i++){ const s=len(sub(wr[i],wr[i-1]))/torso; run=s<0.012?run+1:0; best=Math.max(best,run); }
+  const tb=(TOP-A)/FPS, td=(IMP-TOP)/FPS;
+  M={headAway:away,headImp:head(IMP)-head(A),hipTop:hip(A)-hip(TOP),hipImp:hip(IMP)-hip(A),
+     finBehind:-TGT*(C(P[END],23,24)[0]-P[END][lead][0])/TL(END)*100,pause:best/FPS,tb,td,ratio:tb/Math.max(td,1/FPS)};
+  const side=TGT>0?'右':'左'; // 畫面上「遠離目標」的那一側
+  ISSUES=[];
+  if(M.headAway>25) ISSUES.push({id:'sway',sim:'head',title:'上桿時頭往旁邊晃',
+    why:`上桿時頭往遠離目標的方向移了約軀幹長度的 ${M.headAway.toFixed(0)}%（畫面上往${side}）。上桿晃出去，下桿就得把身體移回來，擊球點容易忽前忽後，打厚打薄交替。`,
+    drill:'請朋友輕扶你的頭頂（或對鏡子、頭對準貼在鏡上的膠帶），慢慢上桿，頭可以微轉但不能整顆移開。'});
+  if(M.hipTop>20) ISSUES.push({id:'hipsway',sim:'lower',title:'上桿時臀部往外滑',
+    why:`上桿時臀部往遠離目標的方向滑了約軀幹長度的 ${M.hipTop.toFixed(0)}%。重心跑到${trail()}腳外側，轉不過去也很難轉回來。`,
+    drill:`${trail()}腳外側放一支球桿或鞋盒，上桿時${trail()}膝、臀部都不能碰到它，用轉的不用滑的。`});
+  if(M.headImp>12) ISSUES.push({id:'ahead',sim:'head',title:'擊球時頭衝到球前面',
+    why:`擊球時頭比準備時往目標方向多了約軀幹長度的 ${M.headImp.toFixed(0)}%。上半身搶先，容易打薄或往右推。`,
+    drill:'擊球時眼睛盯著球原本的位置，等球打出去再抬頭；可在球後方地上放一枚硬幣，擊球後還看得到它。'});
+  if(M.hipImp<0) ISSUES.push({id:'hang',sim:'all',title:'擊球時重心還留在後腳',
+    why:`擊球時臀部沒有往目標方向移（${M.hipImp.toFixed(0)}%）。重心卡在後腳，容易打厚或撈球。`,
+    drill:'練習時擊球後把後腳往前踏一步（踏步揮桿），逼自己把重心送到前腳。'});
+  if(M.finBehind>25) ISSUES.push({id:'finish',sim:'all',title:'收桿重心沒轉到前腳',
+    why:`收桿時臀部還在前腳後面約軀幹長度的 ${M.finBehind.toFixed(0)}%，身體沒轉完。`,
+    drill:'收桿停三秒：後腳尖點地、肚子對著目標，站得住才算完成。'});
+  if(M.pause>=0.4) ISSUES.push({id:'pause',sim:'tempo',title:'上桿中途停住',
+    why:`上桿途中手停了約 ${M.pause.toFixed(1)} 秒才繼續，上桿變成「先拉、停、再舉」兩段，每次頂點的位置不容易一樣。`,
+    drill:'上桿口念「一、二、三」一口氣轉到頂，中間不停；先不拿桿、雙手抱胸練轉身。'});
+  if(M.ratio<1.3||M.ratio>3.5) ISSUES.push({id:'tempo',sim:'tempo',title:M.ratio<1.3?'上桿太快（節奏偏急）':'上桿太慢（節奏拖）',
+    why:`上桿 ${M.tb.toFixed(2)} 秒、下桿 ${M.td.toFixed(2)} 秒，比例 ${M.ratio.toFixed(1)}：1。用同樣方法量 38 位職業選手，中間值約 2.4：1，多數在 1.8～3.2：1。`,
+    drill:'口念「一、二、三」上桿、「打」下桿，或用節拍器 App 練習。'});
+}
+
 // ---------- 4. simulations ----------
 function simulate(fx){
   const {A,IMP,END}=K, a=P[A], aH=C(a,23,24), aS=C(a,11,12), aSp=sub(aS,aH), nose0=sub(a[0],aS);
   return P.map((o,i)=>{
     if(i<=A) return o;
-    let w=Math.min(1,(i-A)/6); if(i>IMP) w*=Math.max(0,1-(i-IMP)/Math.max(1,END-IMP)); if(w<=0) return o;
+    let w=Math.min(1,(i-A)/6); const F0=fx.fade||IMP; if(i>F0) w*=Math.max(0,1-(i-F0)/Math.max(1,(fx.fade?IMP:END)-F0)); if(w<=0) return o;
     const c=o.map(q=>q.slice());
     if(fx.lower) for(const j of [23,24,25,26,27,28,29,30,31,32]) c[j]=a[j].slice();
     const hip=C(c,23,24), oS=C(o,11,12), oSp=sub(oS,C(o,23,24));
@@ -322,12 +381,21 @@ function simulate(fx){
     const d=sub(nS,oS);
     for(let j=0;j<23;j++) c[j]=add(o[j],d);
     if(fx.spine){ const hc=add(nS,nose0), dd=sub(hc,c[0]); for(let j=0;j<11;j++) c[j]=add(c[j],dd); }
+    if(fx.head){ const dx=a[0][0]-c[0][0]; for(let j=0;j<23;j++) c[j]=[c[j][0]+dx,c[j][1]]; }
     return lerpP(o,c,w);
   });
 }
 function buildSims(){
   const ids=new Set(ISSUES.map(x=>x.sim));
   SIM={};
+  if(VIEW=='face'){
+    if(ISSUES.length) SIM.all={label:'全部修正',P:simulate({lower:1,head:1,fade:K.TOP}),note:'上桿時頭和臀部留在準備的位置（只轉不晃），下桿再自然把重心移到前腳。'};
+    if(ids.has('head')) SIM.head={label:'頭不晃',P:simulate({head:1,fade:K.TOP}),note:'只修正上半身：上桿時頭留在準備的位置（黃線），下桿後照原本動作。'};
+    if(ids.has('lower')) SIM.lower={label:'臀部不外滑',P:simulate({lower:1,fade:K.TOP}),note:'只修正下半身：上桿時臀部、膝蓋留在準備的位置，下桿後照原本動作。'};
+    if(ids.has('tempo')) SIM.tempo={label:'節奏調整',P,tempo:true,note:`動作不變，只把上桿和下桿的時間調成職業選手的 ${TEMPO}：1，感受建議的節奏。`};
+    if(!ISSUES.length) SIM.all={label:'你的揮桿',P,note:'沒有找到明顯問題，這是你的揮桿骨架。'};
+    return;
+  }
   if(ISSUES.length) SIM.all={label:'全部修正',P:simulate({lower:1,spine:1}),note:'維持準備時的前傾角、頭的位置與下半身，擊球後才自然站起收桿。'};
   if(ids.has('spine')) SIM.spine={label:'維持前傾',P:simulate({spine:1}),note:'只修正上半身：前傾角與頭的位置保持準備時的樣子，下半身照她原本的動作。'};
   if(ids.has('lower')) SIM.lower={label:'下半身穩定',P:simulate({lower:1}),note:'只修正下半身：臀部、膝蓋維持準備時的位置，上半身跟著動。'};
@@ -345,10 +413,9 @@ function computeCrop(){
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   for(let i=K.PRE;i<=K.END;i++) for(const q of P[i]){x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1]);}
   const bh=y1-y0, aspect=CW/700;
-  let h=Math.max(bh*1.55,(x1-x0)*1.5/aspect), w=h*aspect;
-  if(w>VW){w=VW;h=w/aspect;} if(h>VH){h=VH;w=h*aspect;}
+  let h=Math.min(VH,Math.max(bh*1.55,(x1-x0)*1.5/aspect)), w=h*aspect; // 直拍影片：保住全身，左右補深色邊
   let cx=(x0+x1)/2, cy=y1-bh*0.62;
-  let sx=Math.min(Math.max(cx-w/2,0),VW-w), sy=Math.min(Math.max(cy-h/2,0),VH-h);
+  let sx=w>=VW?(VW-w)/2:Math.min(Math.max(cx-w/2,0),VW-w), sy=Math.min(Math.max(cy-h/2,0),VH-h);
   CROP={sx,sy,w,h,s:700/h};
 }
 function timeMap(sim,T){ // T: display timeline in source frames; tempo sim warps the swing
@@ -373,21 +440,24 @@ function draw(T){
   g.fillStyle='#14231b'; g.fillRect(0,0,CW,CH);
   // video frame (crossfade between frames)
   const i=Math.floor(src),f=src-i, fs=STORE_W/VW;
-  const drawF=(k,al)=>{g.globalAlpha=al;g.drawImage(frames[Math.min(k,frames.length-1)],CROP.sx*fs,CROP.sy*fs,CROP.w*fs,CROP.h*fs,0,60,CW,700);};
+  const x0=Math.max(CROP.sx,0), x1=Math.min(CROP.sx+CROP.w,VW), dx=(x0-CROP.sx)*CROP.s, dw=(x1-x0)*CROP.s;
+  const drawF=(k,al)=>{g.globalAlpha=al;g.drawImage(frames[Math.min(k,frames.length-1)],x0*fs,CROP.sy*fs,(x1-x0)*fs,CROP.h*fs,dx,60,dw,700);};
   drawF(i,1); if(f>0.01&&i+1<frames.length) drawF(i+1,f); g.globalAlpha=1;
   g.save(); g.beginPath(); g.rect(0,60,CW,700); g.clip();
   const ox=-CROP.sx*CROP.s, oy=60-CROP.sy*CROP.s, real=at(P,src), fixSrc=sim.pro?(SIM.all||sim).P:sim.P, fix=sim.tempo?real:at(fixSrc,src);
   // address spine reference
   const a=P[K.A], h=C(a,23,24), sv=sub(C(a,11,12),h);
   g.strokeStyle='rgba(255,211,110,.8)'; g.lineWidth=2; g.setLineDash([8,6]); g.beginPath();
-  g.moveTo(h[0]*CROP.s+ox,h[1]*CROP.s+oy); g.lineTo((h[0]+sv[0]*1.6)*CROP.s+ox,(h[1]+sv[1]*1.6)*CROP.s+oy); g.stroke(); g.setLineDash([]);
+  if(VIEW=='face'){ const hx=a[0][0]*CROP.s+ox; g.moveTo(hx,60); g.lineTo(hx,760); }
+  else{ g.moveTo(h[0]*CROP.s+ox,h[1]*CROP.s+oy); g.lineTo((h[0]+sv[0]*1.6)*CROP.s+ox,(h[1]+sv[1]*1.6)*CROP.s+oy); }
+  g.stroke(); g.setLineDash([]);
   if(!sim.tempo&&!sim.pro) skel(fix,GRN,4,CROP.s,ox,oy);
   skel(real,sim.tempo?GRN:RED,4,CROP.s,ox,oy);
   g.restore();
   txt((sim.pro?'職業選手對照｜':'揮桿模擬修正｜')+sim.label.replace('對照 ',''),20,42,30,'#fff','left',true);
   txt(`慢動作 ${$('speed').value} 倍`,CW-20,42,22,'#cfe','right');
   // legend
-  txt(sim.tempo?'● 綠＝調整節奏後（動作不變）':sim.pro?`● 紅＝你　● 綠＝模擬修正　● 藍＝${PRO.name}　灰＝準備姿勢`:'● 紅＝實際　● 綠＝模擬修正　灰＝準備姿勢　┅ 黃＝前傾角',20,795,20,'#dde');
+  txt(sim.tempo?'● 綠＝調整節奏後（動作不變）':sim.pro?`● 紅＝你　● 綠＝模擬修正　● 藍＝${PRO.name}　灰＝準備姿勢`:(VIEW=='face'?'● 紅＝實際　● 綠＝模擬修正　灰＝準備姿勢　┅ 黃＝準備時頭的位置':'● 紅＝實際　● 綠＝模擬修正　灰＝準備姿勢　┅ 黃＝前傾角'),20,795,20,'#dde');
   // stick panels
   const BLU='#6fb7ff';
   const panels=sim.tempo?[[real,GRN,`節奏 ${TEMPO}：1`]]:sim.pro?[[real,RED,'你'],[fix,GRN,SIM.all&&SIM.all.P!==P?'模擬修正':'你（無需修正）'],[proAt(src),BLU,PRO.name,true]]:[[real,RED,'現在的動作'],[fix,GRN,'模擬修正後']];
@@ -399,7 +469,7 @@ function draw(T){
     const ox2=px+pw/2-hx*s, oy2=1150-((ref[27][1]+ref[28][1])/2)*s;
     skel(ref,GREY,2,s,ox2,oy2); skel(p,col,sim.pro?4:5,s,ox2,oy2,isPro?0.14:null);
     txt(lab,px+22,842,22,col,'left',true);
-    txt(`前傾角 ${spine(p).toFixed(0)}°`,px+22,1178,22,col);
+    txt(VIEW=='face'?`頭偏移 ${Math.abs((p[0][0]-a[0][0])/K.torso*100).toFixed(0)}%`:`前傾角 ${spine(p).toFixed(0)}°`,px+22,1178,22,col);
   });
   const ph=phaseOf(src);
   txt('【'+ph+'】',20,1232,26,'#ffd36e','left',true);
@@ -415,6 +485,13 @@ function caption(ph){
     '下桿':'比較臀部和頭的位置',
     '擊球':`擊球前傾 你 ${r.spI.toFixed(0)}° ／ ${n} ${q.spI.toFixed(0)}°`,
     '送桿・收桿':'收桿'})[ph]; }
+  if(VIEW=='face'){ const tp=SIM[cur].tempo; return ({
+    '準備':'正面看：頭、臀部的位置當基準',
+    '上桿':tp?'上桿放慢，數「一、二、三」，中間不停':'上桿用轉的，頭留在黃線上',
+    '頂點':tp?'頂點稍停，再開始下桿':`頂點頭偏了 ${Math.abs(TGT*(P[K.TOP][0][0]-P[K.A][0][0])/K.torso*100).toFixed(0)}% 軀幹長`,
+    '下桿':'重心往前腳移，頭留在球後面',
+    '擊球':'擊球：頭在球後、臀部往目標移',
+    '送桿・收桿':'收桿重心到前腳、站穩'})[ph]; }
   const map={
     '準備':'先看準備姿勢：膝蓋彎、上身前傾',
     '上桿':SIM[cur].tempo?'上桿放慢，數「一、二、三」':(r.spA-r.spT>6?'她邊上桿邊站起來；綠色維持前傾':'上桿維持身體角度'),
@@ -476,6 +553,20 @@ $('rec').onclick=async()=>{
 // ---------- 7. report ----------
 function renderReport(){
   const m=M, cell=(l,v,e)=>`<div class="m"><small>${l}</small><b>${v}</b> <em>${e||''}</em></div>`;
+  $('viewTag').textContent=VIEW=='face'?'偵測為：正面拍攝（看左右晃動、重心移動、節奏）':'偵測為：正後方拍攝（看前傾角、上下起伏、節奏）';
+  $('viewNote').textContent=VIEW=='face'
+    ?'骨架由 AI 姿勢辨識自動量測，問題判斷依規則套用，僅供練習參考。只分析身體動作，抓不到球桿、桿面與揮桿路徑；正面拍看不到前傾角，想看前傾角請再從正後方拍一支。職業選手對照目前只支援正後方影片。'
+    :'骨架由 AI 姿勢辨識自動量測，問題判斷依規則套用，僅供練習參考。只分析身體動作，抓不到球桿、桿面與揮桿路徑；從身後拍無法判斷轉肩幅度與左右晃動，想看請再從正前方拍一支。';
+  if(VIEW=='face'){
+    $('metrics').innerHTML=
+      cell('上桿時頭往外晃',`${m.headAway.toFixed(0)}%`,'軀幹長度')+
+      cell('臀部 上桿外滑 → 擊球前移',`${m.hipTop.toFixed(0)}% → ${m.hipImp.toFixed(0)}%`)+
+      cell('上桿中途停頓',m.pause>=0.1?`${m.pause.toFixed(1)} 秒`:'沒有')+
+      cell('節奏 上桿：下桿',`${m.ratio.toFixed(1)} : 1`,`${m.tb.toFixed(2)}s / ${m.td.toFixed(2)}s`);
+    $('issues').innerHTML=(ISSUES.length?'':`<div class="issue ok"><h3>沒有找到明顯問題</h3><p>頭和臀部都穩、重心有移到前腳，節奏也在合理範圍內。</p></div>`)+
+      ISSUES.map((x,k)=>`<div class="issue"><h3>${k+1}. ${x.title}</h3><p>${x.why}</p><p class="drill">練習：${x.drill}</p>${SIM[x.sim]?`<button onclick="selectSim('${x.sim}')">▶ 看這項的模擬慢動作</button>`:''}</div>`).join('');
+    return;
+  }
   $('metrics').innerHTML=
     cell('前傾角 準備 → 頂點 → 擊球',`${m.spA.toFixed(0)}° → ${m.spT.toFixed(0)}° → ${m.spI.toFixed(0)}°`)+
     cell('頭部上下起伏',`${m.headRange.toFixed(0)}%`,'軀幹長度')+
