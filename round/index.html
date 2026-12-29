@@ -126,6 +126,13 @@ svg text{font-family:inherit}
 
 <!-- 統計 -->
 <section id="pStat" class="hidden">
+  <div class="card"><h2>年度回顧地圖</h2>
+    <div class="row"><select id="ryYear"></select><button id="ryPlay">▶ 播放</button></div>
+    <div style="position:relative;margin-top:8px"><canvas id="ryCv" width="1080" height="1920" style="width:100%;border-radius:12px;background:#0b1f15;display:block"></canvas></div>
+    <div id="ryMsg" class="mut" style="margin-top:6px"></div>
+    <button class="pri" id="ryRec" style="margin-top:8px">🎬 做成影片並分享</button>
+    <div id="ryOut" class="row hidden" style="margin-top:8px"><button class="on" id="ryShare">📤 分享影片</button><button id="ryDl">⬇ 存到手機</button></div>
+  </div>
   <div class="card"><h2>我的成績</h2><div class="kpi" id="kpi"></div></div>
   <div class="card"><h2>桿數趨勢（18 洞）</h2><div id="trend"></div></div>
   <div class="card"><h2>去過的球場</h2><div id="courseBars"></div></div>
@@ -283,6 +290,7 @@ $('save').onclick=()=>{
     else DB.pars[k]=PARS.slice(); }
   else{ const t=+$('total').value; if(!(t>=20&&t<=200)){ $('saveMsg').textContent='請輸入總桿數'; return; } r.total=t; r.holes=+$('nHoles').value; r.par=r.holes==9?36:72; }
   DB.rounds.push(r); save();
+  RY.area(r.course,r.loc);
   $('saveMsg').textContent=`已儲存：${r.date} ${r.course} ${r.total} 桿`; STROKES=Array(18).fill(0); $('total').value=''; $('note').value=''; SEL=new Set(); renderHoles(); renderFriends();
 };
 
@@ -298,7 +306,7 @@ function scoreTable(r){const row=(a,b)=>`<tr><th>洞</th>${r.strokes.slice(a,b).
   return `<table class="sh">${row(0,9)}${r.strokes.slice(9).some(Boolean)?row(9,18):''}</table>`;}
 
 // ---------- 統計 ----------
-function renderStat(){
+function renderStat(){ RY.init();
   const R=DB.rounds, F=R.filter(r=>r.holes==18).sort((a,b)=>a.date.localeCompare(b.date));
   const avg=a=>a.length?(a.reduce((x,y)=>x+y,0)/a.length).toFixed(1):'–';
   const best=F.length?F.reduce((a,b)=>b.total<a.total?b:a):null;
@@ -324,6 +332,133 @@ $('impBtn').onclick=()=>$('imp').click();
 $('imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d.rounds))throw 0;const ids=new Set(DB.rounds.map(r=>r.id));d.rounds.forEach(r=>{if(!ids.has(r.id))DB.rounds.push(r);});(d.friends||[]).forEach(f=>{if(!DB.friends.includes(f))DB.friends.push(f);});Object.assign(DB.pars,d.pars||{});(d.places||[]).forEach(p=>{if(!DB.places.some(x=>x.name==p.name))DB.places.push(p);});save();renderStat();}catch{alert('這不是打球紀錄的備份檔');}};
 
 renderFriends(); renderPlaces(); setupNines(); refreshPars(); loadWx();
+</script>
+<script>
+// ================= 年度回顧地圖（衛星圖 Esri World Imagery，免金鑰；影片用 canvas＋MediaRecorder 在手機上直接產生） =================
+const RY=(()=>{
+const W=1080,H=1920,CY=H*0.57, cv=$('ryCv'), cx=cv.getContext('2d');
+const FONT='"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif';
+const PAL=['#ff8a5b','#7cc4ff','#7be495','#ffd36e','#c792ea','#ff6b9a','#5eead4','#f4a261','#a3e635','#60a5fa','#f472b6','#facc15','#34d399','#fb7185','#93c5fd','#fdba74','#86efac','#d8b4fe'];
+const X0=lon=>(lon+180)/360, Y0=lat=>{const r=lat*Math.PI/180;return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2;};
+DB.areas=DB.areas||{};
+// ---- 衛星圖磚 ----
+const TL={}; let tilesN=0;
+function tile(z,x,y){const k=z+'/'+x+'/'+y; let t=TL[k]; if(!t){t=TL[k]={img:new Image(),ok:false}; t.p=new Promise(res=>{t.img.crossOrigin='anonymous'; t.img.onload=()=>{t.ok=true;tilesN++;res();}; t.img.onerror=()=>res();}); t.img.src=`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;} return t;}
+function tileRange(v,fn){const zi=Math.max(1,Math.min(17,Math.round(v.z))),s=2**(v.z-zi),n=2**zi,c=v.mx*256*n,d=v.my*256*n;
+  const x0=Math.floor((c-W/2/s)/256),x1=Math.floor((c+W/2/s)/256),y0=Math.max(0,Math.floor((d-CY/s)/256)),y1=Math.min(n-1,Math.floor((d+(H-CY)/s)/256));
+  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++) fn(zi,((x%n)+n)%n,y,(x*256-c)*s+W/2,(y*256-d)*s+CY,256*s);}
+function drawTiles(g,v){ g.fillStyle='#0b1a24'; g.fillRect(0,0,W,H);
+  tileRange(v,(z,x,y,dx,dy,sz)=>{ const t=tile(z,x,y); if(t.ok){g.drawImage(t.img,dx,dy,sz+0.5,sz+0.5);return;}
+    for(let d=1;d<=6&&z-d>=0;d++){const p=TL[(z-d)+'/'+(x>>d)+'/'+(y>>d)]; if(p&&p.ok){const sub=256/2**d; g.drawImage(p.img,(x-((x>>d)<<d))*sub,(y-((y>>d)<<d))*sub,sub,sub,dx,dy,sz+0.5,sz+0.5);return;}} });
+  g.fillStyle='rgba(4,14,22,0.38)'; g.fillRect(0,0,W,H); }
+const bg=document.createElement('canvas'); bg.width=W; bg.height=H; let bgKey='';
+function base(v){const k=v.mx.toFixed(7)+','+v.my.toFixed(7)+','+v.z.toFixed(3)+','+tilesN; if(k!=bgKey){drawTiles(bg.getContext('2d'),v);bgKey=k;} cx.drawImage(bg,0,0);}
+async function preload(views,msg){ const L=[]; views.forEach(v=>{ for(let z=Math.round(v.z);z>=Math.max(1,Math.round(v.z)-1);z--) tileRange({...v,z},(z2,x,y)=>L.push(tile(z2,x,y).p)); });
+  let n=0; L.forEach(p=>p.then(()=>{n++; if(msg) msg(`準備衛星地圖 ${n}/${L.length}`);}));
+  await Promise.race([Promise.all(L),new Promise(r=>setTimeout(r,12000))]); }
+// ---- 地區名稱（OpenStreetMap 反查，存起來下次不用查） ----
+async function area(name,loc){ if(DB.areas[name]) return DB.areas[name];
+  try{ const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&addressdetails=1&accept-language=zh-Hant,zh-TW,en&lat=${loc.lat}&lon=${loc.lon}`); const a=(await r.json()).address||{};
+    const city=(a.city||a.county||a.state||'').replace(/(市|縣)$/,''), dist=(['city_district','town','suburb','village','municipality'].map(k=>a[k]).find(x=>x&&/[區鄉鎮市]$/.test(x)&&x!=a.city)||'').replace(/(區|鄉|鎮|市)$/,'');
+    const ctry=(a.country||'').replace('臺灣','台灣').replace('中華民國','台灣');
+    DB.areas[name]={area:((city+(dist&&dist!=city?dist:''))||'').replace(/臺/g,'台'),country:ctry}; save(); }catch{ return {area:'',country:''}; }
+  return DB.areas[name]; }
+async function areas(R,msg){ const U=[...new Map(R.map(r=>[r.course,r.loc])).entries()].filter(([n])=>!DB.areas[n]);
+  for(let i=0;i<U.length;i++){ if(msg) msg(`查球場所在地區 ${i+1}/${U.length}`); await area(U[i][0],U[i][1]); await new Promise(r=>setTimeout(r,1100)); } }
+// ---- 資料整理 ----
+function prep(year){
+  const R=DB.rounds.filter(r=>r.loc&&String(r.date).startsWith(year)).sort((a,b)=>(a.date+(a.tee||'')).localeCompare(b.date+(b.tee||'')));
+  const fc={}; R.forEach(r=>{if(r.from){const k=r.from.name;fc[k]=fc[k]||{n:0,p:r.from};fc[k].n++;}});
+  const top=Object.values(fc).sort((a,b)=>b.n-a.n)[0], home=top?top.p:null;
+  const C=[],ci={}; R.forEach(r=>{ if(!(r.course in ci)){ci[r.course]=C.length;C.push({name:r.course,loc:r.loc});} r._c=ci[r.course]; r._f=r.from||home; });
+  const anc=home||(C[0]&&C[0].loc);
+  const far=p=>anc&&km(anc,p)>600;
+  R.forEach(r=>{r._far=far(r.loc); if(r._far&&home) r._f=home;}); // 國外那場：跟參考影片一樣從台灣的 Home 拉線出去
+  const pts=a=>a.flatMap(r=>[r.loc].concat(r._f?[r._f]:[]));
+  const near=R.filter(r=>!r._far);
+  return {R,C,home,baseV:fit(pts(near.length?near:R)),allV:fit(pts(R))};
+}
+function fit(P){ if(!P.length) return {mx:X0(121),my:Y0(24),z:6.5};
+  const xs=P.map(p=>X0(p.lon)),ys=P.map(p=>Y0(p.lat)),a=Math.min(...xs),b=Math.max(...xs),c=Math.min(...ys),d=Math.max(...ys);
+  const z=Math.max(2,Math.min(11.5,Math.log2(Math.min(W*0.62/Math.max(b-a,1e-9),H*0.42/Math.max(d-c,1e-9))/256)));
+  return {mx:(a+b)/2,my:(c+d)/2,z}; }
+const lerp=(a,b,t)=>({mx:a.mx+(b.mx-a.mx)*t,my:a.my+(b.my-a.my)*t,z:a.z+(b.z-a.z)*t});
+const ease=t=>t<0?0:t>1?1:t<.5?2*t*t:1-(-2*t+2)**2/2;
+// ---- 畫面 ----
+const scr=(v,p)=>[(X0(p.lon)-v.mx)*256*2**v.z+W/2,(Y0(p.lat)-v.my)*256*2**v.z+CY];
+function rr(x,y,w,h,r){cx.beginPath();cx.moveTo(x+r,y);cx.arcTo(x+w,y,x+w,y+h,r);cx.arcTo(x+w,y+h,x,y+h,r);cx.arcTo(x,y+h,x,y,r);cx.arcTo(x,y,x+w,y,r);cx.closePath();}
+function label(x,y,t,sub,big,boxes){ cx.font=`700 ${big?44:26}px ${FONT}`; const w1=cx.measureText(t).width; let w=w1;
+  if(sub&&big){cx.font=`400 28px ${FONT}`; w=Math.max(w,cx.measureText(sub).width);}
+  const pw=w+(big?40:22), ph=big?(sub?104:68):40, bx=Math.min(W-pw-12,Math.max(12,x-pw/2)), by=y-ph-(big?26:16);
+  if(!big&&boxes.some(b=>bx<b[0]+b[2]&&bx+pw>b[0]&&by<b[1]+b[3]&&by+ph>b[1])) return; boxes.push([bx,by,pw,ph]);
+  rr(bx,by,pw,ph,big?14:9); cx.fillStyle=big?'rgba(12,22,30,0.86)':'rgba(12,22,30,0.72)'; cx.fill(); cx.strokeStyle='rgba(255,255,255,0.35)'; cx.lineWidth=2; cx.stroke();
+  cx.fillStyle='#fff'; cx.textAlign='center'; cx.font=`700 ${big?44:26}px ${FONT}`; cx.fillText(t,bx+pw/2,by+(big?52:29));
+  if(sub&&big){cx.font=`400 28px ${FONT}`; cx.fillStyle='#cfd8dc'; cx.fillText(sub,bx+pw/2,by+90);} cx.textAlign='left'; }
+function dot(x,y,c,r){cx.beginPath();cx.arc(x,y,r,0,7);cx.fillStyle=c;cx.fill();cx.lineWidth=3;cx.strokeStyle='#fff';cx.stroke();}
+function scene(D,year,v,done,cur,prog,mode,fade){
+  base(v); const boxes=[];
+  // 線
+  const seen=new Set(), shown=D.R.slice(0,done+(cur>=0?1:0));
+  shown.forEach((r,i)=>{ if(!r._f) return; const a=scr(v,r._f),b=scr(v,r.loc),isCur=i==cur, t=isCur?prog:1, k=r._f.name+'>'+r.course;
+    if(!isCur&&seen.has(k)) return; seen.add(k);
+    cx.strokeStyle=PAL[r._c%PAL.length]; cx.globalAlpha=isCur?1:0.75; cx.lineWidth=isCur?6:3.5; cx.beginPath(); cx.moveTo(a[0],a[1]); cx.lineTo(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t); cx.stroke(); cx.globalAlpha=1; });
+  // 球場點與名稱
+  const vis=new Set(shown.map(r=>r._c)), curC=cur>=0?D.R[cur]._c:-1;
+  if(curC>=0){const p=scr(v,D.C[curC].loc); label(p[0],p[1],D.C[curC].name,(DB.areas[D.C[curC].name]||{}).area,true,boxes);}
+  const homes=new Map(); shown.forEach(r=>{if(r._f) homes.set(r._f.name,r._f);});
+  homes.forEach(h=>{const p=scr(v,h); dot(p[0],p[1],'#ffd36e',11); cx.font=`700 30px ${FONT}`; cx.fillStyle='#fff'; cx.shadowColor='#000'; cx.shadowBlur=6; cx.fillText(D.home&&h.name==D.home.name?'Home':h.name.slice(0,8),p[0]+18,p[1]+11); cx.shadowBlur=0; boxes.push([p[0]+14,p[1]-20,150,40]);});
+  [...vis].forEach(c=>{const p=scr(v,D.C[c].loc); dot(p[0],p[1],PAL[c%PAL.length],c==curC?13:8); if(c!=curC&&mode!='intro') label(p[0],p[1],D.C[c].name,'',false,boxes);});
+  // 上方標題
+  const g=cx.createLinearGradient(0,0,0,430); g.addColorStop(0,'rgba(6,16,24,0.95)'); g.addColorStop(0.75,'rgba(6,16,24,0.75)'); g.addColorStop(1,'rgba(6,16,24,0)'); cx.fillStyle=g; cx.fillRect(0,0,W,430);
+  cx.fillStyle='#fff'; cx.font=`700 76px ${FONT}`; cx.fillText(year+' 回顧',64,150);
+  const k=vis.size, N=D.R.length, r=cur>=0?D.R[cur]:null;
+  cx.textAlign='right'; cx.font=`400 32px ${FONT}`; cx.fillStyle='#cfd8dc';
+  cx.fillText(r?((DB.areas[r.course]||{}).country||''):(mode=='intro'?'':'全年'),W-64,108);
+  cx.font=`700 46px ${FONT}`; cx.fillStyle='#fff'; cx.fillText(mode=='intro'?'':`${k} / ${D.C.length} 座球場`,W-64,166); cx.textAlign='left';
+  if(r){ cx.font=`700 54px ${FONT}`; cx.fillStyle=PAL[r._c%PAL.length]; cx.fillText(r.course,64,262);
+    const [y,m,d]=r.date.split('-'); cx.font=`700 44px ${FONT}`; cx.fillStyle='#fff'; cx.fillText(`${+m}/${+d}　第 ${cur+1} / ${N} 場`,64,330);
+    cx.font=`400 32px ${FONT}`; cx.fillStyle='#cfd8dc'; cx.fillText(`${r.total} 桿${r.friends&&r.friends.length?'・和 '+r.friends.slice(0,3).join('、')+(r.friends.length>3?' 等':''):''}`,64,384); }
+  else if(mode=='intro'){ cx.font=`700 54px ${FONT}`; cx.fillStyle='#7be495'; cx.fillText('高爾夫年度紀錄',64,262); }
+  else { cx.font=`700 44px ${FONT}`; cx.fillStyle='#fff'; cx.fillText(`共 ${N} 場`,64,262); }
+  if(fade>0){ cx.globalAlpha=fade; cx.fillStyle='rgba(4,12,18,0.55)'; cx.fillRect(0,H*0.62,W,H*0.38); cx.textAlign='center';
+    cx.font=`700 150px ${FONT}`; cx.fillStyle='#fff'; cx.fillText(`${N} 場`,W/2,H*0.76); cx.font=`700 120px ${FONT}`; cx.fillStyle='#ffd36e'; cx.fillText(`${D.C.length} 座球場`,W/2,H*0.85);
+    cx.font=`400 40px ${FONT}`; cx.fillStyle='#cfd8dc'; cx.fillText('球場見 ⛳',W/2,H*0.91); cx.textAlign='left'; cx.globalAlpha=1; }
+  cx.font=`400 22px ${FONT}`; cx.fillStyle='rgba(255,255,255,0.6)'; cx.textAlign='right'; cx.fillText('球友打球紀錄・衛星影像 © Esri',W-24,H-24); cx.textAlign='left';
+}
+// ---- 時間軸 ----
+function timing(D){ const N=D.R.length, per=Math.max(0.5,Math.min(1.3,30/Math.max(N,1))), intro=1.4, outro=3.2; return {N,per,intro,outro,T:intro+N*per+outro}; }
+function at(D,year,t){ const {N,per,intro,T}=timing(D), tg=i=>i<0?D.baseV:(D.R[i]._far?D.allV:D.baseV);
+  if(t<intro) return scene(D,year,D.baseV,0,-1,0,'intro',0);
+  const u=t-intro; if(u<N*per){ const i=Math.floor(u/per), p=u/per-i; return scene(D,year,lerp(tg(i-1),tg(i),ease(p/0.45)),i,i,ease((p-0.12)/0.55),'run',0); }
+  const o=u-N*per; scene(D,year,lerp(tg(N-1),D.allV,ease(o/1.1)),N,-1,1,'end',ease((o-0.9)/0.8)); }
+// ---- 介面 ----
+let D=null, YEAR='', busy=false, BLOB=null;
+const msg=t=>$('ryMsg').textContent=t;
+async function ready(){ D=prep(YEAR); if(!D.R.length){ msg('這一年還沒有紀錄'); return false; }
+  await areas(D.R,msg); const views=[D.baseV,D.allV]; if(D.R.some(r=>r._far)){ for(let z=Math.floor(D.allV.z)+1;z<D.baseV.z;z++) views.push(lerp(D.allV,D.baseV,(z-D.allV.z)/(D.baseV.z-D.allV.z))); }
+  await preload(views,msg); msg(''); return true; }
+function stat(){ if(!D||!D.R.length){ cx.fillStyle='#0b1f15'; cx.fillRect(0,0,W,H); return; } scene(D,YEAR,D.allV,D.R.length,-1,1,'end',0); }
+function run(onEnd){ const {T}=timing(D), t0=performance.now(); const f=()=>{ const t=(performance.now()-t0)/1000; at(D,YEAR,Math.min(t,T)); if(t<T+0.3) requestAnimationFrame(f); else onEnd&&onEnd(); }; requestAnimationFrame(f); }
+async function init(){ const ys=[...new Set(DB.rounds.map(r=>String(r.date).slice(0,4)))].sort().reverse(); if(!ys.length) ys.push(today().slice(0,4));
+  $('ryYear').innerHTML=ys.map(y=>`<option>${y}</option>`).join(''); if(!ys.includes(YEAR)) YEAR=ys[0]; $('ryYear').value=YEAR;
+  if(busy) return; busy=true; const ok=await ready(); busy=false; ok?stat():(cx.fillStyle='#0b1f15',cx.fillRect(0,0,W,H)); }
+$('ryYear').onchange=()=>{YEAR=$('ryYear').value; $('ryOut').classList.add('hidden'); init();};
+$('ryPlay').onclick=async()=>{ if(busy||!D||!D.R.length) return; busy=true; run(()=>{busy=false;}); };
+const MIME=['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp9','video/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m));
+$('ryRec').onclick=async()=>{ if(busy||!D||!D.R.length) return;
+  if(!MIME||!cv.captureStream){ msg('這支手機的瀏覽器不能錄影，請按「▶ 播放」後用手機的螢幕錄影'); return; }
+  busy=true; $('ryOut').classList.add('hidden'); msg('製作影片中，約 '+Math.round(timing(D).T)+' 秒，請不要切換畫面…');
+  const st=cv.captureStream(30), rec=new MediaRecorder(st,{mimeType:MIME,videoBitsPerSecond:8e6}), ch=[];
+  rec.ondataavailable=e=>e.data.size&&ch.push(e.data);
+  rec.onstop=()=>{ BLOB=new Blob(ch,{type:MIME.split(';')[0]}); busy=false; $('ryOut').classList.remove('hidden'); msg('影片做好了（'+(BLOB.size/1048576).toFixed(1)+' MB），按「分享影片」可以直接傳到 LINE、IG。'); };
+  rec.start(500); run(()=>rec.stop()); };
+const fileOf=()=>new File([BLOB],`${YEAR}高爾夫回顧.${BLOB.type.includes('mp4')?'mp4':'webm'}`,{type:BLOB.type});
+$('ryDl').onclick=()=>{ if(!BLOB) return; const a=document.createElement('a'); a.href=URL.createObjectURL(BLOB); a.download=fileOf().name; a.click(); };
+$('ryShare').onclick=async()=>{ if(!BLOB) return; const f=fileOf();
+  if(navigator.canShare&&navigator.canShare({files:[f]})){ try{ await navigator.share({files:[f],title:YEAR+' 高爾夫回顧'}); }catch(e){ if(e.name!='AbortError') msg('分享沒有完成，可以改按「存到手機」再自己上傳'); } }
+  else { msg('這個瀏覽器不能直接分享檔案，已改成存到手機，請到相簿或下載資料夾上傳'); $('ryDl').onclick(); } };
+return {init, area};
+})();
 </script>
 </body>
 </html>
