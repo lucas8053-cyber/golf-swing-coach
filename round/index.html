@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f2a1d">
+<title>球友打球紀錄</title>
+<style>
+:root{--bg:#0f2a1d;--card:#173a29;--line:#2c5a42;--txt:#eef5f0;--mut:#9fb8aa;--acc:#7be495;--red:#ff8a8a;--yel:#ffd36e;--blu:#7cc4ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased}
+main{max-width:640px;margin:0 auto;padding:12px 14px 96px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 10px}
+h1{font-size:22px;margin:0;white-space:nowrap}
+.login{font-size:13px;padding:6px 12px}
+.banner{background:#24402f;border:1px solid #4d6b3a;color:var(--yel);border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+.card h2{font-size:16px;margin:0 0 10px}
+label.f{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+input,select,textarea{width:100%;background:#0b1f15;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:16px;font-family:inherit}
+.row{display:flex;gap:10px}.row>*{flex:1}
+button{background:#22503a;color:var(--txt);border:1px solid var(--line);border-radius:999px;padding:9px 16px;font-size:15px;font-family:inherit;cursor:pointer}
+button.on,button.pri{background:var(--acc);color:#0b1f15;border-color:var(--acc);font-weight:700}
+button.pri{width:100%;padding:13px;font-size:17px;margin-top:16px;border-radius:12px}
+button.sm{padding:5px 11px;font-size:13px}
+.seg{display:flex;background:#0b1f15;border-radius:999px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:none}
+.seg button.on{background:var(--acc)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{padding:6px 12px;font-size:14px}
+nav{position:fixed;left:0;right:0;bottom:0;background:#0b1f15;border-top:1px solid var(--line);display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;border:0;background:none;border-radius:10px;font-size:14px;padding:8px 2px;color:var(--mut)}
+nav button b{display:block;font-size:19px;line-height:1.2}
+nav button.on{color:var(--acc);background:#173a29;font-weight:700}
+.holes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.hole{background:#0f2a1d;border-radius:10px;padding:6px 6px 8px;text-align:center}
+.hole small{display:block;color:var(--mut);font-size:11.5px}
+.hole small span{color:var(--yel);cursor:pointer;text-decoration:underline dotted}
+.st{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:3px}
+.st button{width:32px;height:32px;padding:0;font-size:18px;line-height:1}
+.st b{min-width:26px;font-size:19px}
+.b-1{color:var(--blu)}.b0{color:var(--txt)}.b1{color:var(--yel)}.b2{color:var(--red)}
+.sum{display:flex;justify-content:space-between;align-items:baseline;margin-top:10px;font-size:14px;color:var(--mut)}
+.sum b{font-size:24px;color:var(--txt)}
+.rd{background:#0f2a1d;border-radius:12px;padding:10px 12px;margin:8px 0}
+.rd .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.rd .sc{font-size:26px;font-weight:700}
+.rd .sc em{font-style:normal;font-size:13px;color:var(--mut);margin-left:4px}
+.mut{color:var(--mut);font-size:13px}
+.wx{font-size:13px;color:#cfe7d6;margin-top:3px}
+.kpi{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.kpi div{background:#0f2a1d;border-radius:10px;padding:10px 12px}
+.kpi small{display:block;color:var(--mut);font-size:12px}
+.kpi b{font-size:24px}
+.bar{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:14px}
+.bar span:first-child{width:72px;flex:none}
+.bar i{display:block;height:14px;background:var(--acc);border-radius:7px}
+.hidden{display:none}
+.res{background:#0b1f15;border:1px solid var(--line);border-radius:10px;margin-top:6px;max-height:240px;overflow:auto}
+.res div{padding:9px 11px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
+.res div small{display:block;color:var(--mut);font-size:12px}
+.picked{margin-top:6px;font-size:14px;color:var(--acc)}
+table.sh{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px;text-align:center}
+table.sh td,table.sh th{border:1px solid var(--line);padding:3px 0}
+table.sh th{color:var(--mut);font-weight:400}
+svg text{font-family:inherit}
+</style>
+</head>
+<body>
+<main>
+<header><h1>⛳ 球友打球紀錄</h1><button class="login" id="loginBtn">會員登入</button></header>
+<div class="banner" id="banner">試用版：資料只存在這支手機的瀏覽器裡。會員登入開通後，換手機也找得回來。</div>
+
+<!-- 記一場 -->
+<section id="pNew">
+  <div class="card">
+    <h2>記一場</h2>
+    <div class="row">
+      <div><label class="f">日期</label><input type="date" id="date"></div>
+      <div><label class="f">開球時間</label><input type="time" id="tee" value="07:00"></div>
+    </div>
+    <label class="f">球場</label>
+    <select id="course"></select>
+    <div id="otherBox" class="hidden">
+      <div class="row" style="margin-top:6px"><input id="courseOther" placeholder="搜尋球場（國外也可以，例如 Phoenix Seagaia）"><button id="cSearch" style="flex:0 0 auto">搜尋</button></div>
+      <div id="cRes" class="res hidden"></div><div id="cPicked" class="picked"></div>
+    </div>
+    <div id="nineBox" class="row hidden" style="margin-top:6px"><div><label class="f">前九打哪一區</label><select id="nine1"></select></div><div><label class="f">後九打哪一區</label><select id="nine2"></select></div></div>
+    <div id="wxBox" class="wx" style="margin-top:6px"></div>
+
+    <label class="f">從哪出發</label>
+    <div class="chips" id="placeChips"></div>
+    <div class="row" style="margin-top:6px"><button id="pHere" style="flex:1">📍 用我現在的位置</button><button id="pPasteBtn" style="flex:1">貼上座標／地圖連結</button></div>
+    <div id="pPasteBox" class="row hidden" style="margin-top:6px"><input id="pPaste" placeholder="貼上 25.0330, 121.5654 或 Google 地圖網址"><button id="pPasteOk" style="flex:0 0 auto">確定</button></div>
+    <div class="row" style="margin-top:6px"><input id="placeQ" placeholder="搜尋地點：家的地址、飯店名稱（國外也可以）"><button id="pSearch" style="flex:0 0 auto">搜尋</button></div>
+    <div id="pRes" class="res hidden"></div><div id="pPicked" class="picked"></div>
+    <div id="pRename" class="row hidden" style="margin-top:6px"><input id="pName" placeholder="改成好記的名稱，例如：宮崎喜來登"><button id="pNameOk" style="flex:0 0 auto">改名</button></div>
+
+    <label class="f">同行好友</label>
+    <div class="chips" id="friendChips"></div>
+    <div class="row" style="margin-top:6px"><input id="newFriend" placeholder="新增好友名字"><button id="addFriend" style="flex:0 0 auto">＋ 加入</button></div>
+
+    <label class="f">桿數記法</label>
+    <div class="seg"><button id="mHole" class="on">每洞紀錄</button><button id="mTotal">只記總桿</button></div>
+
+    <div id="holeBox" style="margin-top:10px">
+      <p class="mut" style="margin:0 0 6px"><span id="parSrc"></span>點黃色的「標準桿」可以改 3／4／5，改過會記住，下次選這個球場自動帶入。</p>
+      <div class="holes" id="holes"></div>
+      <div class="sum"><span>前九 <b id="out">0</b>　後九 <b id="in">0</b></span><span>總桿 <b id="tot">0</b> <span id="toPar"></span></span></div>
+    </div>
+    <div id="totalBox" class="hidden">
+      <div class="row">
+        <div><label class="f">總桿</label><input type="number" inputmode="numeric" id="total" placeholder="例如 98"></div>
+        <div><label class="f">打幾洞</label><select id="nHoles"><option value="18">18 洞</option><option value="9">9 洞</option></select></div>
+      </div>
+    </div>
+    <label class="f">備註（選填）</label>
+    <textarea id="note" rows="2" placeholder="例如：第一次破百、7 號洞進水"></textarea>
+    <button class="pri" id="save">儲存這一場</button>
+    <p class="mut" id="saveMsg"></p>
+  </div>
+</section>
+
+<!-- 歷史 -->
+<section id="pHist" class="hidden"><div class="card"><h2>歷史紀錄</h2><div id="hist"></div></div></section>
+
+<!-- 統計 -->
+<section id="pStat" class="hidden">
+  <div class="card"><h2>我的成績</h2><div class="kpi" id="kpi"></div></div>
+  <div class="card"><h2>桿數趨勢（18 洞）</h2><div id="trend"></div></div>
+  <div class="card"><h2>去過的球場</h2><div id="courseBars"></div></div>
+  <div class="card"><h2>最常一起打的好友</h2><div id="friendBars"></div></div>
+  <div class="card"><h2>資料備份</h2><p class="mut" style="margin-top:0">試用版的資料只存在這支手機。換手機前請先匯出，到新手機再匯入。</p>
+    <div class="row"><button id="exp">匯出備份檔</button><button id="impBtn">匯入備份檔</button></div><input type="file" id="imp" accept=".json" class="hidden"></div>
+</section>
+</main>
+
+<nav><button data-p="pNew" class="on"><b>＋</b>記一場</button><button data-p="pHist"><b>☰</b>歷史</button><button data-p="pStat"><b>📈</b>統計</button></nav>
+
+<script>
+// ---------- 資料 ----------
+const COURSES=[{"n":"國華","f":"北投國華高爾夫俱樂部","lat":25.1537621,"lon":121.4842368},{"n":"林口長庚","f":"長庚高爾夫俱樂部","lat":25.026542,"lon":121.382013},{"n":"東方","f":"東方高爾夫俱樂部","lat":25.0061687,"lon":121.3636674},{"n":"大溪","f":"大溪高爾夫俱樂部","lat":24.880675,"lon":121.327132},{"n":"老爺","f":"老爺關西高爾夫球場","lat":24.752248,"lon":121.197353},{"n":"再興","f":"再興高爾夫俱樂部","lat":24.8834629,"lon":121.0868149},{"n":"台中國際","f":"台中國際高爾夫俱樂部","lat":24.162981,"lon":120.7583604},{"n":"棕梠湖","f":"東洋棕梠湖高爾夫球場","lat":23.4678384,"lon":120.5329765},{"n":"信誼","f":"信誼高爾夫球場","lat":22.765747,"lon":120.419123},{"n":"礁溪","f":"礁溪高爾夫俱樂部","lat":24.824987,"lon":121.7393979},{"n":"花蓮","f":"花蓮高爾夫球場","lat":23.99776,"lon":121.6266}];
+// 每洞標準桿：網路資料（GolfPass 記分卡，2026-12-29 抓取），null＝查不到或資料有疑問，等球友改過後記住
+const NINES={'林口長庚':{'北區':[3,4,5,4,4,4,5,3,4],'中區':null,'南區':[4,4,5,3,5,4,4,3,4]},
+  '大溪':{'東區':null,'中區':null,'西區':[4,4,3,4,5,5,4,3,4]},
+  '台中國際':{'東區':null,'中區':null,'西區':[5,4,3,4,4,3,4,5,4]}};
+const PAR18={'國華':[4,4,5,4,3,4,5,3,4,4,3,4,5,3,4,5,4,4],'老爺':[4,4,3,5,4,4,3,5,4,4,5,3,4,4,4,4,3,5]};
+const DEF9=[4,4,3,5,4,4,3,4,5];
+const $=id=>document.getElementById(id);
+const KEY='golfRounds_v1';
+let DB=(()=>{try{return JSON.parse(localStorage.getItem(KEY))||{rounds:[],friends:[],pars:{}}}catch{return {rounds:[],friends:[],pars:{}}}})();
+DB.pars=DB.pars||{};
+const save=()=>localStorage.setItem(KEY,JSON.stringify(DB));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10);};
+
+// ---------- 分頁 ----------
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x==b));
+  ['pNew','pHist','pStat'].forEach(p=>$(p).classList.toggle('hidden',p!=b.dataset.p));
+  if(b.dataset.p=='pHist') renderHist(); if(b.dataset.p=='pStat') renderStat(); scrollTo(0,0);
+});
+$('loginBtn').onclick=()=>{$('banner').textContent='會員登入還沒開通（要先決定用哪家雲端服務）。目前是試用版，資料只存在這支手機。';};
+
+// ---------- 記一場 ----------
+$('date').value=today();
+$('course').innerHTML=COURSES.map((c,i)=>`<option value="${i}">${c.n}（${c.f}）</option>`).join('')+'<option value="other">其他球場（自己輸入）</option>';
+DB.places=DB.places||[];
+let MODE='hole', SEL=new Set(), STROKES=Array(18).fill(0), OTHER=null, FROM=null;
+const courseKey=()=>$('course').value=='other'?('其他:'+(OTHER?OTHER.name:'')):COURSES[$('course').value].n;
+const curCourse=()=>$('course').value=='other'?OTHER:COURSES[$('course').value];
+
+// ---------- 地點搜尋（OpenStreetMap Nominatim：免費、免金鑰；按「搜尋」才查，不會連續狂查） ----------
+async function geo(q){
+  const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=zh-Hant,zh-TW,en&q='+encodeURIComponent(q));
+  if(!r.ok) throw new Error('搜尋失敗'); return (await r.json()).map(x=>({name:x.name||x.display_name.split(',')[0],addr:x.display_name,lat:+x.lat,lon:+x.lon}));
+}
+function searchUI(inp,btn,box,onPick){
+  const go=async()=>{const q=$(inp).value.trim(); if(!q) return; $(box).classList.remove('hidden'); $(box).innerHTML='<div>搜尋中…</div>';
+    try{const L=await geo(q); $(box).innerHTML=L.length?L.map((x,i)=>`<div data-i="${i}">${esc(x.name)}<small>${esc(x.addr)}</small></div>`).join(''):'<div>找不到。國外飯店常常沒收錄，請改搜城市或地區（例如：宮崎市），選好後再把名稱改成飯店名。</div>';
+      $(box).querySelectorAll('[data-i]').forEach(d=>d.onclick=()=>{onPick(L[+d.dataset.i]);$(box).classList.add('hidden');});}
+    catch{ $(box).innerHTML='<div>搜尋失敗，請確認網路後再試</div>'; } };
+  $(btn).onclick=go; $(inp).onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();go();}};
+}
+const gmap=(c,from)=>from?`https://www.google.com/maps/dir/?api=1&origin=${from.lat},${from.lon}&destination=${c.lat},${c.lon}`:`https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lon}`;
+const km=(a,b)=>{const R=6371,t=x=>x*Math.PI/180,dl=t(b.lat-a.lat),dn=t(b.lon-a.lon),h=Math.sin(dl/2)**2+Math.cos(t(a.lat))*Math.cos(t(b.lat))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h));};
+function showFrom(){ const c=curCourse();
+  $('pPicked').innerHTML=FROM?`✔ 出發：${esc(FROM.name)}${c?`（到球場直線約 ${Math.round(km(FROM,c))} 公里）　<a href="${gmap(c,FROM)}" target="_blank" rel="noopener" style="color:var(--yel)">用 Google 地圖看路線 ↗</a>`:''}`:''; }
+$('pNameOk').onclick=()=>{const v=$('pName').value.trim(); if(!v||!FROM) return; const old=DB.places.find(x=>x===FROM); FROM.name=v; if(old) save(); $('pName').value=''; renderPlaces(); showFrom();};
+function renderPlaces(){
+  $('pRename').classList.toggle('hidden',!FROM);
+  $('placeChips').innerHTML=DB.places.length?DB.places.map((p,i)=>`<button class="chip ${FROM&&FROM.name==p.name?'on':''}" data-i="${i}">${esc(p.name)}</button>`).join(''):'<span class="mut">還沒有常用地點，用下面搜尋（選過會自動存起來）</span>';
+  $('placeChips').querySelectorAll('button').forEach(b=>b.onclick=()=>{const p=DB.places[+b.dataset.i];FROM=FROM&&FROM.name==p.name?null:p;renderPlaces();showFrom();});
+}
+// 其他找地點的方法：①現在位置（手機定位，在飯店時最準）②貼座標或 Google 地圖長網址
+function pickPlace(p){ if(!DB.places.some(x=>x.name==p.name)){DB.places.push(p);save();} FROM=p; renderPlaces(); showFrom(); }
+async function revName(lat,lon){ try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=zh-Hant,zh-TW,en&lat=${lat}&lon=${lon}`);const j=await r.json();return {name:j.name||(j.display_name||'').split(',')[0]||'我的位置',addr:j.display_name||''};}catch{return {name:'我的位置',addr:''};} }
+$('pHere').onclick=()=>{ if(!navigator.geolocation){$('pPicked').textContent='這支手機的瀏覽器不支援定位';return;}
+  $('pPicked').textContent='定位中…（第一次會問你是否允許）';
+  navigator.geolocation.getCurrentPosition(async pos=>{const lat=+pos.coords.latitude.toFixed(6),lon=+pos.coords.longitude.toFixed(6),n=await revName(lat,lon);pickPlace({name:n.name,addr:n.addr,lat,lon});},
+    ()=>{$('pPicked').textContent='定位失敗：請到手機設定允許瀏覽器使用位置，或改用搜尋';},{enableHighAccuracy:true,timeout:15000}); };
+$('pPasteBtn').onclick=()=>$('pPasteBox').classList.toggle('hidden');
+function parseLL(t){ t=decodeURIComponent(t);
+  let m=t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)||t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||t.match(/[?&](?:q|query|ll|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/)||t.match(/^\s*(-?\d{1,2}\.\d+)\s*[, ]\s*(-?\d{1,3}\.\d+)\s*$/);
+  return m?{lat:+m[1],lon:+m[2]}:null; }
+$('pPasteOk').onclick=async()=>{ const t=$('pPaste').value.trim(); if(!t) return;
+  if(/goo\.gl|maps\.app/.test(t)){ $('pPicked').textContent='這是短網址，網頁讀不到裡面的位置。請在 Google 地圖長按那個地點，複製上方出現的座標（例如 25.0330, 121.5654）再貼上'; return; }
+  const ll=parseLL(t); if(!ll||Math.abs(ll.lat)>90||Math.abs(ll.lon)>180){ $('pPicked').textContent='看不懂這段內容，請貼座標，例如 25.0330, 121.5654'; return; }
+  $('pPicked').textContent='查地名中…'; const nm=t.match(/\/place\/([^/@]+)/); const n=await revName(ll.lat,ll.lon);
+  pickPlace({name:nm?nm[1].replace(/\+/g,' '):n.name,addr:n.addr,lat:ll.lat,lon:ll.lon}); $('pPaste').value=''; $('pPasteBox').classList.add('hidden'); };
+searchUI('placeQ','pSearch','pRes',p=>{ if(!DB.places.some(x=>x.name==p.name)){DB.places.push(p);save();} FROM=p; $('placeQ').value=''; renderPlaces(); showFrom(); });
+searchUI('courseOther','cSearch','cRes',p=>{ OTHER=p; $('cPicked').textContent='✔ '+p.name+'　'+p.addr; refreshPars(); loadWx(); showFrom(); });
+// 標準桿優先順序：球友自己改過的 ＞ 網路資料 ＞ 預設值
+let PSRC='';
+function nineKeys(){ const k=courseKey(), N=NINES[k]; return N?[k+':'+$('nine1').value,k+':'+$('nine2').value]:null; }
+function parsFor(){
+  const k=courseKey(), N=NINES[k];
+  if(N){ const src=[]; const half=(nm)=>{const key=k+':'+nm; if(DB.pars[key]){src.push('改過');return DB.pars[key].slice();} if(N[nm]){src.push('網路');return N[nm].slice();} src.push('預設');return DEF9.slice();};
+    const p=half($('nine1').value).concat(half($('nine2').value)); PSRC=src.includes('預設')?'部分':src.every(x=>x=='改過')?'改過':src.includes('改過')?'混合':'網路'; return p; }
+  if(DB.pars[k]){PSRC='改過';return DB.pars[k].slice();}
+  if(PAR18[k]){PSRC='網路';return PAR18[k].slice();}
+  PSRC='預設'; return DEF9.concat(DEF9);
+}
+function parSrcText(){ return {改過:'標準桿是你上次改過的。',網路:'標準桿已依網路記分卡自動帶入，請和現場記分卡核對。',混合:'標準桿一半是你改過的、一半是網路資料。',部分:'這區還沒有標準桿資料，先用預設值，請照記分卡改一次，之後就會自動帶入。',預設:'這個球場還沒有標準桿資料，先用預設值，請照記分卡改一次，之後就會自動帶入。'}[PSRC]||''; }
+function setupNines(){ const N=NINES[courseKey()]; $('nineBox').classList.toggle('hidden',!N); if(!N) return;
+  const names=Object.keys(N), opt=names.map(n=>`<option>${n}</option>`).join(''); $('nine1').innerHTML=opt; $('nine2').innerHTML=opt;
+  const last=DB.lastNines&&DB.lastNines[courseKey()]; $('nine1').value=last?last[0]:names[0]; $('nine2').value=last?last[1]:names[1]; }
+const refreshPars=()=>{PARS=parsFor();renderHoles();};
+$('nine1').onchange=$('nine2').onchange=refreshPars;
+let PARS=[];
+$('course').onchange=()=>{$('otherBox').classList.toggle('hidden',$('course').value!='other');setupNines();refreshPars();loadWx();showFrom();};
+$('date').onchange=loadWx;$('tee').onchange=loadWx;
+
+function renderFriends(){
+  $('friendChips').innerHTML=DB.friends.length?DB.friends.map(f=>`<button class="chip ${SEL.has(f)?'on':''}" data-f="${esc(f)}">${esc(f)}</button>`).join(''):'<span class="mut">還沒有好友，下面輸入名字加入</span>';
+  $('friendChips').querySelectorAll('button').forEach(b=>b.onclick=()=>{const f=b.dataset.f;SEL.has(f)?SEL.delete(f):SEL.add(f);renderFriends();});
+}
+$('addFriend').onclick=()=>{const v=$('newFriend').value.trim();if(!v)return;if(!DB.friends.includes(v))DB.friends.push(v);SEL.add(v);save();$('newFriend').value='';renderFriends();};
+
+$('mHole').onclick=()=>setMode('hole');$('mTotal').onclick=()=>setMode('total');
+function setMode(m){MODE=m;$('mHole').className=m=='hole'?'on':'';$('mTotal').className=m=='total'?'on':'';$('holeBox').classList.toggle('hidden',m!='hole');$('totalBox').classList.toggle('hidden',m!='total');}
+function cls(s,p){if(!s)return'';const d=s-p;return d<0?'b-1':d==0?'b0':d==1?'b1':'b2';}
+function renderHoles(){
+  $('holes').innerHTML=STROKES.map((s,i)=>`<div class="hole"><small>第 ${i+1} 洞・<span data-p="${i}">標準桿 ${PARS[i]}</span></small><div class="st"><button data-d="-1" data-i="${i}">−</button><b class="${cls(s,PARS[i])}">${s||'–'}</b><button data-d="1" data-i="${i}">＋</button></div></div>`).join('');
+  $('holes').querySelectorAll('.st button').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;let v=STROKES[i]||(+b.dataset.d>0?PARS[i]-1:PARS[i]+1);v+=+b.dataset.d;STROKES[i]=Math.max(1,Math.min(15,v));renderHoles();});
+  $('holes').querySelectorAll('small span').forEach(b=>b.onclick=()=>{const i=+b.dataset.p;PARS[i]=PARS[i]==5?3:PARS[i]+1;renderHoles();});
+  const out=STROKES.slice(0,9).reduce((a,b)=>a+b,0),inn=STROKES.slice(9).reduce((a,b)=>a+b,0),played=STROKES.map((s,i)=>s?PARS[i]:0).reduce((a,b)=>a+b,0);
+  $('out').textContent=out;$('in').textContent=inn;$('tot').textContent=out+inn;
+  $('parSrc').textContent=parSrcText();
+  $('toPar').textContent=out+inn?`（${out+inn-played>=0?'+':''}${out+inn-played}）`:'';
+}
+
+// ---------- 天氣（Open-Meteo，免金鑰、免帳號） ----------
+const WMO=c=>c==0?'晴':c<=2?'晴時多雲':c==3?'陰':c<=48?'有霧':c<=57?'毛毛雨':c<=67?'下雨':c<=77?'下雪':c<=82?'陣雨':'雷雨';
+async function fetchWx(c,date,tee){
+  const days=(new Date(date)-new Date(today()))/864e5; if(days>15) return {note:'太久以後，還查不到預報'};
+  const base=days<-80?'https://archive-api.open-meteo.com/v1/archive':'https://api.open-meteo.com/v1/forecast';
+  const u=`${base}?latitude=${c.lat}&longitude=${c.lon}&hourly=temperature_2m,precipitation,wind_speed_10m,weather_code&wind_speed_unit=ms&timezone=Asia%2FTaipei&start_date=${date}&end_date=${date}`;
+  const r=await fetch(u); if(!r.ok) throw new Error('天氣查詢失敗'); const j=await r.json(), h=j.hourly;
+  const t0=parseInt(tee)||7, idx=h.time.map((t,i)=>i).filter(i=>{const hr=+h.time[i].slice(11,13);return hr>=t0&&hr<t0+5;});
+  if(!idx.length) return {note:'查不到這天的天氣'};
+  const T=idx.map(i=>h.temperature_2m[i]),R=idx.map(i=>h.precipitation[i]||0),W=idx.map(i=>h.wind_speed_10m[i]),C=idx.map(i=>h.weather_code[i]);
+  const code=Math.max(...C);
+  return {sky:WMO(code),tmin:Math.round(Math.min(...T)),tmax:Math.round(Math.max(...T)),rain:+R.reduce((a,b)=>a+b,0).toFixed(1),wind:+Math.max(...W).toFixed(1),forecast:days>0};
+}
+const wxText=w=>!w?'':w.note?w.note:`${w.forecast?'預報 ':''}${w.sky}・${w.tmin}～${w.tmax}°C・雨量 ${w.rain} mm・最大風速 ${w.wind} m/s`;
+let WX=null;
+async function loadWx(){
+  WX=null; const c=curCourse(); if(!c){ $('wxBox').textContent='搜尋並選好球場後，會自動查天氣'; return; }
+  $('wxBox').textContent='查詢當天天氣中…';
+  try{ WX=await fetchWx(c,$('date').value,$('tee').value); $('wxBox').textContent='🌤 打球時段（開球後 5 小時）：'+wxText(WX); }
+  catch(e){ $('wxBox').textContent='天氣暫時查不到（網路問題），儲存後仍可補查'; }
+}
+
+$('save').onclick=()=>{
+  const k=courseKey(); if(k=='其他:'){ $('saveMsg').textContent='請先搜尋並選好球場'; return; }
+  const c=curCourse();
+  let r={id:Date.now(),date:$('date').value,tee:$('tee').value,course:k.replace(/^其他:/,''),loc:{lat:c.lat,lon:c.lon},from:FROM,dist:FROM?Math.round(km(FROM,c)):null,friends:[...SEL],mode:MODE,note:$('note').value.trim(),wx:WX};
+  if(MODE=='hole'){ const n=STROKES.filter(Boolean).length; if(!n){ $('saveMsg').textContent='還沒有記任何一洞'; return; }
+    r.strokes=STROKES.slice(); r.pars=PARS.slice(); r.holes=n==9&&(STROKES.slice(9).every(s=>!s))?9:n<=9?9:18; r.total=STROKES.reduce((a,b)=>a+b,0);
+    r.par=STROKES.map((s,i)=>s?PARS[i]:0).reduce((a,b)=>a+b,0);
+    const nk=nineKeys(); if(nk){ DB.pars[nk[0]]=PARS.slice(0,9); DB.pars[nk[1]]=PARS.slice(9); DB.lastNines=DB.lastNines||{}; DB.lastNines[k]=[$('nine1').value,$('nine2').value]; r.nines=[$('nine1').value,$('nine2').value]; }
+    else DB.pars[k]=PARS.slice(); }
+  else{ const t=+$('total').value; if(!(t>=20&&t<=200)){ $('saveMsg').textContent='請輸入總桿數'; return; } r.total=t; r.holes=+$('nHoles').value; r.par=r.holes==9?36:72; }
+  DB.rounds.push(r); save();
+  $('saveMsg').textContent=`已儲存：${r.date} ${r.course} ${r.total} 桿`; STROKES=Array(18).fill(0); $('total').value=''; $('note').value=''; SEL=new Set(); renderHoles(); renderFriends();
+};
+
+// ---------- 歷史 ----------
+function renderHist(){
+  const L=DB.rounds.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+  $('hist').innerHTML=L.length?L.map(r=>{const d=r.total-r.par;return `<div class="rd"><div class="top"><div><b>${esc(r.course)}</b>${r.nines?`<span class="mut">（${esc(r.nines.join("＋"))}）</span>`:""}<div class="mut">${r.date} ${r.tee||''}・${r.holes} 洞${r.mode=='hole'?'・每洞紀錄':''}</div></div><div class="sc">${r.total}<em>${d>=0?'+':''}${d}</em></div></div>
+    ${r.wx?`<div class="wx">🌤 ${esc(wxText(r.wx))}</div>`:''}${r.from?`<div class="mut">🏨 從 ${esc(r.from.name)} 出發${r.dist!=null?`（直線約 ${r.dist} 公里）`:''}</div>`:''}${r.loc?`<div class="mut"><a href="${gmap(r.loc,r.from)}" target="_blank" rel="noopener" style="color:var(--yel)">🗺 在 Google 地圖打開${r.from?'路線':'球場'} ↗</a></div>`:''}${r.friends.length?`<div class="mut">👥 ${r.friends.map(esc).join('、')}</div>`:''}${r.note?`<div class="mut">📝 ${esc(r.note)}</div>`:''}
+    ${r.mode=='hole'?scoreTable(r):''}<div style="text-align:right;margin-top:6px"><button class="sm" data-del="${r.id}">刪除</button></div></div>`}).join(''):'<p class="mut">還沒有紀錄，到「記一場」新增第一場。</p>';
+  $('hist').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ if(b.dataset.sure){DB.rounds=DB.rounds.filter(r=>r.id!=b.dataset.del);save();renderHist();} else {b.dataset.sure=1;b.textContent='再按一次確定刪除';} });
+}
+function scoreTable(r){const row=(a,b)=>`<tr><th>洞</th>${r.strokes.slice(a,b).map((_,i)=>`<th>${a+i+1}</th>`).join('')}</tr><tr><th>標準</th>${r.pars.slice(a,b).map(p=>`<td>${p}</td>`).join('')}</tr><tr><th>桿數</th>${r.strokes.slice(a,b).map((s,i)=>`<td class="${cls(s,r.pars[a+i])}">${s||''}</td>`).join('')}</tr>`;
+  return `<table class="sh">${row(0,9)}${r.strokes.slice(9).some(Boolean)?row(9,18):''}</table>`;}
+
+// ---------- 統計 ----------
+function renderStat(){
+  const R=DB.rounds, F=R.filter(r=>r.holes==18).sort((a,b)=>a.date.localeCompare(b.date));
+  const avg=a=>a.length?(a.reduce((x,y)=>x+y,0)/a.length).toFixed(1):'–';
+  const best=F.length?F.reduce((a,b)=>b.total<a.total?b:a):null;
+  $('kpi').innerHTML=`<div><small>總共打了</small><b>${R.length}</b> 場</div><div><small>最佳成績（18 洞）</small><b>${best?best.total:'–'}</b><div class="mut">${best?best.date+' '+esc(best.course):''}</div></div>
+    <div><small>平均桿數（18 洞）</small><b>${avg(F.map(r=>r.total))}</b></div><div><small>最近 5 場平均</small><b>${avg(F.slice(-5).map(r=>r.total))}</b></div>`;
+  // 趨勢圖
+  if(F.length<2){ $('trend').innerHTML='<p class="mut">18 洞紀錄滿 2 場就會出現趨勢圖。</p>'; }
+  else{ const W=600,H=220,pl=36,pr=12,pt=14,pb=30, v=F.map(r=>r.total), lo=Math.min(...v)-3, hi=Math.max(...v)+3;
+    const x=i=>pl+(W-pl-pr)*(F.length==1?0.5:i/(F.length-1)), y=t=>pt+(H-pt-pb)*(hi-t)/(hi-lo);
+    const ticks=[...new Set([lo,Math.round((lo+hi)/2),hi].map(Math.round))];
+    $('trend').innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%">${ticks.map(t=>`<line x1="${pl}" x2="${W-pr}" y1="${y(t)}" y2="${y(t)}" stroke="#2c5a42"/><text x="${pl-6}" y="${y(t)+4}" fill="#9fb8aa" font-size="12" text-anchor="end">${t}</text>`).join('')}
+      <polyline fill="none" stroke="#7be495" stroke-width="3" points="${F.map((r,i)=>x(i)+','+y(r.total)).join(' ')}"/>
+      ${F.map((r,i)=>`<circle cx="${x(i)}" cy="${y(r.total)}" r="5" fill="${r===best?'#ffd36e':'#7be495'}"/>`).join('')}
+      <text x="${pl}" y="${H-8}" fill="#9fb8aa" font-size="12">${F[0].date}</text><text x="${W-pr}" y="${H-8}" fill="#9fb8aa" font-size="12" text-anchor="end">${F[F.length-1].date}</text></svg>
+      <p class="mut" style="margin:4px 0 0">越往下越好。黃點＝最佳成績。</p>`; }
+  const bars=(m,el,unit)=>{const e=Object.entries(m).sort((a,b)=>b[1]-a[1]),mx=e.length?e[0][1]:1;
+    $(el).innerHTML=e.length?e.map(([k,n])=>`<div class="bar"><span>${esc(k)}</span><i style="width:${n/mx*60}%"></i><span>${n} ${unit}</span></div>`).join(''):'<p class="mut">還沒有資料</p>';};
+  const cm={},fm={}; R.forEach(r=>{cm[r.course]=(cm[r.course]||0)+1; r.friends.forEach(f=>fm[f]=(fm[f]||0)+1);});
+  bars(cm,'courseBars','次'); bars(fm,'friendBars','場');
+}
+$('exp').onclick=()=>{const b=new Blob([JSON.stringify(DB,null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`打球紀錄備份_${today()}.json`;a.click();};
+$('impBtn').onclick=()=>$('imp').click();
+$('imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d.rounds))throw 0;const ids=new Set(DB.rounds.map(r=>r.id));d.rounds.forEach(r=>{if(!ids.has(r.id))DB.rounds.push(r);});(d.friends||[]).forEach(f=>{if(!DB.friends.includes(f))DB.friends.push(f);});Object.assign(DB.pars,d.pars||{});(d.places||[]).forEach(p=>{if(!DB.places.some(x=>x.name==p.name))DB.places.push(p);});save();renderStat();}catch{alert('這不是打球紀錄的備份檔');}};
+
+renderFriends(); renderPlaces(); setupNines(); refreshPars(); loadWx();
+</script>
+</body>
+</html>
